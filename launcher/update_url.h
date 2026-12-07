@@ -1,17 +1,14 @@
-// Which links of GitHub's answer about a release the launcher takes (desktop.cpp): the project's own repository,
-// under its name today (Nycolazs/ACNHRecomp) or the one it will have (Nycolazs/ProjectDodo: GitHub's answer then
-// names that one, whichever was asked for).
+// Release links accepted by the Albatross updater.
 #pragma once
 
-#include <initializer_list>
 #include <string_view>
 
-// Whether url is https://github.com/<one of the two>/<path>...: the exact prefix, with nothing in the rest that
-// leads out of it ("..", or a % that may hide one).
 inline bool is_project_url(std::string_view url, std::string_view path = "") {
-    if (url.find("..") != std::string_view::npos || url.find('%') != std::string_view::npos) return false;
-    for (std::string_view repo : {std::string_view("https://github.com/Nycolazs/ACNHRecomp/"),
-                                  std::string_view("https://github.com/Nycolazs/ProjectDodo/")})
-        if (url.substr(0, repo.size()) == repo && url.substr(repo.size(), path.size()) == path) return true;
-    return false;
+    constexpr std::string_view repo = "https://github.com/dotnought/ProjectAlbatross/";
+    if (!url.starts_with(repo) || url.find("..") != url.npos || url.find_first_of("%\\?#") != url.npos)
+        return false;
+    for (unsigned char c : url)
+        if (c <= 0x20 || c >= 0x7f) return false;
+    url.remove_prefix(repo.size());
+    return url.starts_with(path);
 }

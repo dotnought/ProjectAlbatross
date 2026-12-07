@@ -14,7 +14,7 @@ set -e
 DIR=${1:?usage: tools/release_readme.sh <folder> windows|macos|linux}
 OS=${2:?usage: tools/release_readme.sh <folder> windows|macos|linux}
 case $OS in
-  windows) START='double-click "Start ACNHRecomp.bat" (or "ACNHRecomp Launcher.exe")'
+  windows) START='double-click "Start Albatross.bat" (or "ACNHRecomp Launcher.exe")'
            KEEP='"Add to desktop" on the launcher'"'"'s home page puts a shortcut with the icon on the desktop and in
    the Start menu.'
            NEEDS='Windows 10 or 11 (x64), a CPU with SSE4.2 (Intel Core 1st generation / AMD FX or newer)
@@ -22,16 +22,16 @@ case $OS in
            LIBS='SDL3 (zlib licence); the Microsoft Visual C++ runtime (vcruntime140, msvcp140: redistributable);
    AMD FidelityFX (amd_fidelityfx_*_vk.dll, MIT) and NVIDIA DLSS (nvngx_dlss.dll, NVIDIA DLSS SDK licence): see licenses\.'
            EOL=$'\r\n' ;;
-  macos)   START='double-click "Start ACNHRecomp.command" the first time (it lets macOS open ACNHRecomp.app, which
-   is not signed by Apple, and opens it). If macOS still refuses: right-click ACNHRecomp.app, choose Open, then
+  macos)   START='double-click "Start Albatross.command" the first time (it lets macOS open Project Albatross.app, which
+   is not signed by Apple, and opens it). If macOS still refuses: right-click Project Albatross.app, choose Open, then
    Open again (or System Settings > Privacy & Security > Open Anyway).'
-           KEEP='"Install in Applications" on the launcher'"'"'s home page copies ACNHRecomp.app into Applications and
+           KEEP='"Install in Applications" on the launcher'"'"'s home page copies Project Albatross.app into Applications and
    puts it on the desktop: from then on open it from Launchpad, Spotlight or the Dock.'
            NEEDS='a Mac with Apple Silicon (M1 or newer) and macOS 15 or newer.'
            LIBS='SDL3 (zlib licence), the Vulkan loader and MoltenVK (Apache 2.0), libvpx, libvorbis and libogg (BSD).'
            EOL=$'\n' ;;
-  linux)   START='run "./Start ACNHRecomp.sh" (or open it from your file manager).'
-           KEEP='"Add to desktop" on the launcher'"'"'s home page adds Project Dodo, with its icon, to the applications
+  linux)   START='run "./Start Albatross.sh" (or open it from your file manager).'
+           KEEP='"Add to desktop" on the launcher'"'"'s home page adds Project Albatross, with its icon, to the applications
    menu and to the desktop (keep this folder where it is: the shortcut points into it).'
            NEEDS='a 64-bit x86 PC (a CPU with SSE4.2: Intel Core 1st generation / AMD FX or newer), glibc 2.35 or newer (Ubuntu 22.04,
    Fedora 36, Debian 12 and newer) and a Vulkan 1.3 driver (Mesa, or NVIDIA'"'"'s): sudo apt install mesa-vulkan-drivers'
@@ -43,7 +43,8 @@ VERSION=${3:-$(git describe --tags --always 2>/dev/null || echo dev)}
 
 text() {
 cat <<EOF
-Project Dodo $VERSION - New Horizons Recomp
+Project Albatross $VERSION | New Horizons. Smoother skies.
+Source revision: $(git rev-parse HEAD)
 $(printf '%*s' $((35 + ${#VERSION})) '' | tr ' ' '=')
 
 A native PC port of Animal Crossing: New Horizons made by static recompilation (formerly
@@ -56,10 +57,10 @@ your saves (the "user" folder inside your game folder) before playing.
 1. Extract your game files
    Install update 3.0.3 in your emulator, then extract the ExeFS and the RomFS of your own copy: Ryujinx,
    right-click the game > Extract Data > ExeFS, and again > RomFS; yuzu or Eden, right-click > Dump RomFS (Full),
-   with Dump ExeFS turned on in the debugging settings. Project Dodo never reads NSP, XCI or NCA files and never
+   with Dump ExeFS turned on in the debugging settings. Project Albatross never reads NSP, XCI or NCA files and never
    uses keys.
 
-2. Start Project Dodo
+2. Start Project Albatross
    Extract this package anywhere, whole (its tools prepare the game), then
    $START
 
@@ -67,14 +68,14 @@ your saves (the "user" folder inside your game folder) before playing.
    In the launcher, choose "Prepare the game from your extracted files", pick what you extracted and where the
    game folder goes (about 11 GB), and wait: it recompiles the game's code and compiles it for this computer, once.
    Then Play. Next time, the launcher remembers the folder (its home page: Play, Settings). A folder prepared
-   before, by Project Dodo or by ACNHRecomp-Importer, can be chosen as it is.
+   before, by Project Albatross or by ACNHRecomp-Importer, can be chosen as it is.
 
 4. Keep it handy
    $KEEP
 
-Brazilian Portuguese and 60 FPS: the first start downloads the pt-BR fan translation and the files of the 60 FPS
-SpeedFix into your game folder (a few seconds, checked before use). Portuguese is then in the game's languages,
-and the game runs at 60 FPS at its normal speed. Without internet it starts normally and tries again the next day.
+Brazilian Portuguese and 60 FPS: the packaged player copies the upstream Brazilian Portuguese translation
+and SpeedFix parameter files into the game folder on first start. Choose Portuguese in the game's language
+settings or 60 FPS on a compatible prepared build. See SPEEDFIX.txt for the patch attribution and license.
 
 New versions: the launcher looks for one when it opens and says so on its home page, with a button to download
 it (Settings: "Look for new versions" turns it off). The version in use is in the launcher's Settings and in the
@@ -85,8 +86,8 @@ Needs: $NEEDS
 Settings: in the launcher (Settings), or in the game with F1 (on a controller: Minus + Plus). Version 3.0.2 or
 3.0.3 of the game gets every fix of the port.
 
-Problems, questions, saves: our Discord (https://discord.gg/VJW9Dtdu7a) or the issues of
-https://github.com/Nycolazs/ACNHRecomp. A report made in the game's settings (About > Report a problem) helps a lot.
+Report defects at https://github.com/dotnought/ProjectAlbatross/issues.
+Project Albatross is a fork of Project Dodo (https://github.com/Nycolazs/ProjectDodo). A report made in the game's settings (About > Report a problem) helps a lot.
 
 Not affiliated with or endorsed by Nintendo. Animal Crossing is a trademark of Nintendo. Only play a copy you own.
 
@@ -105,7 +106,7 @@ if [ -n "$4" ]; then
   cp private/third_party/imgui/LICENSE.txt "$DIR/LICENSE-imgui.txt"  # where tools/package_release_*.sh fetch it
 fi
 {
-  echo "Project Dodo release packages carry these libraries, unmodified, under their own licences:"
+  echo "Project Albatross release packages carry these libraries, unmodified, under their own licences:"
   echo
   echo "$LIBS"
   echo

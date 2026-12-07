@@ -6,10 +6,10 @@
 // socket discord-ipc-N in $XDG_RUNTIME_DIR, then in the Flatpak (Discord, Canary, Vesktop) and Snap folders there;
 // without it, in $TMPDIR or /tmp. A frame is {u32 opcode, u32 length} and JSON.
 //
-// config.ini, [discord]: enabled (default 1; the settings' Discord page, applied within 2 s), client_id (the Application ID of a Discord application, default
-// ACNHRecomp's: its name is what Discord shows), island (the island's name; else the save's), hemisphere
-// (north / south), large_image (default kEmblem)
-// and the small images winter, spring, summer, autumn (defaults: those names): Rich Presence art assets of that
+// config.ini, [discord]: enabled (defaults on when configured), client_id (your Discord application ID),
+// island (defaults to the save's name), hemisphere (north or south), and large_image (defaults to albatross)
+// where the application has that art asset.
+// The small images winter, spring, summer, autumn (defaults: those names): Rich Presence art assets of that
 // application, or image URLs. trace = 1 logs the models that set the place to <data root>/discord_trace.txt. The texts
 // are in the settings screen's language (ui/i18n.cpp, "discord.*"). Discord started after the game is picked up within
 // 20 s.
@@ -274,8 +274,7 @@ std::string activity_json(const Settings& s, int64_t start) {
 }
 
 // The project's emblem, which Discord fetches. At a commit: what the link shows doesn't change by itself.
-constexpr const char* kEmblem =
-    "https://raw.githubusercontent.com/Nycolazs/ProjectDodo/3ce6df04654b5ab2953f5d8773523cae9a178e23/assets/acnhrecomp.png";
+
 
 void presence_thread(Settings s) {
     const int64_t start = std::chrono::duration_cast<std::chrono::seconds>(
@@ -359,10 +358,10 @@ void discord_presence_start() {
     return;  // no Discord desktop app to talk to: the thread would retry its pipe forever (the toggle is hidden too)
 #endif
     Settings s;
-    s.client_id = config_get("discord.client_id", "1570205908682936351");  // the ACNHRecomp Discord application
+    s.client_id = config_get("discord.client_id");
     if (s.client_id.empty()) return;
     s.island = config_get("discord.island");  // else the save's landname.dat (island_name)
-    s.large_image = config_get("discord.large_image", kEmblem);
+    s.large_image = config_get("discord.large_image", "albatross");
     std::string hemi = config_get("discord.hemisphere", "north");
     s.south = hemi == "south" || hemi == "sud";
     g_place_trace = config_get_bool("discord.trace", false);

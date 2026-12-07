@@ -45,6 +45,13 @@ bool is_file(const fs::path& p) {
     return fs::is_regular_file(p, ec);
 }
 
+// Structural validation only: the contents are interpreted by the game.
+bool has_save_data(const fs::path& p) {
+    std::error_code ec;
+    const auto st = fs::symlink_status(p, ec);
+    return !ec && fs::is_regular_file(st) && fs::file_size(p, ec) > 0 && !ec;
+}
+
 bool remove_all_quiet(const fs::path& p) {
     std::error_code ec;
     fs::remove_all(p, ec);
@@ -72,9 +79,8 @@ fs::path device_size_file(const std::string& data_root) { return user_dir(data_r
 
 bool flat_save(const fs::path& d, std::string* why) {
     if (!is_dir(d)) return set_err(why, "folder not found"), false;
-    if (!is_file(d / "main.dat")) return set_err(why, "main.dat missing"), false;
-    if (!is_file(d / "mainHeader.dat")) return set_err(why, "mainHeader.dat missing"), false;
-    if (!is_file(d / "Villager0" / "personal.dat")) return set_err(why, "Villager0/personal.dat missing"), false;
+    for (const char* path : {"main.dat", "mainHeader.dat", "Villager0/personal.dat"})
+        if (!has_save_data(d / path)) return set_err(why, std::string(path) + " missing, empty, or unreadable"), false;
     return true;
 }
 
@@ -420,8 +426,11 @@ Save check_save(const fs::path& d) {
         if (dir) continue;
         std::ifstream f(d / rel, std::ios::binary);
         if (!f) return Save::Unknown;
-        f.peek();
+        const int first = f.peek();
         if (f.bad()) return Save::Unknown;
+        if (first == std::char_traits<char>::eof() &&
+            (rel == "main.dat" || rel == "mainHeader.dat" || rel == fs::path("Villager0") / "personal.dat"))
+            return Save::Partial;
     }
     return Save::Whole;
 }

@@ -1,10 +1,10 @@
 # Nextendo Online
 
-Project Dodo can use [Nextendo Network](https://nextendo.network) for Animal Crossing’s online features. Nintendo’s servers are never contacted. The recompiled game still speaks NEX, Pia and its own HTTPS services itself; the runtime supplies what a Switch on Nextendo would: sockets, DNS redirects, TLS, the account token and friends.
+Project Albatross can use [Nextendo Network](https://nextendo.network) for Animal Crossing’s online features. Nintendo’s servers are never contacted. The recompiled game still speaks NEX, Pia and its own HTTPS services itself; the runtime supplies what a Switch on Nextendo would: sockets, DNS redirects, TLS, the account token and friends.
 
 ## What works, and how
 
-Nextendo supports ACNH **3.0.3** fully online: island visits (friends and Dodo Codes), best friends and their messages, Orville’s letters and gifts, Luna’s dreams, Custom and Pro Designs, Happy Home Network and NookLink (see the [game page](https://wiki.nextendo.network/games/animal-crossing-new-horizons)). The runtime pieces behind them:
+Upstream documents online support for ACNH **3.0.3**, including island visits (friends and Dodo Codes), best friends and their messages, Orville’s letters and gifts, Luna’s dreams, Custom and Pro Designs, Happy Home Network and NookLink (see the [game page](https://wiki.nextendo.network/games/animal-crossing-new-horizons)). The runtime pieces behind them:
 
 | Piece | File | What it does |
 |---|---|---|
@@ -36,7 +36,7 @@ Local Play peer visits ([LOCAL_PLAY.md](LOCAL_PLAY.md)) are separate and work in
 
 ## Setup
 
-1. Project Dodo ships with a registered public OAuth (PKCE) application (`nxc_t63scKVq2hF1`). To use your own, register one at [nextendo.network/developers](https://nextendo.network/developers) (public, redirect `http://127.0.0.1/callback`) and set:
+1. Configure an OAuth client ID authorized for your use with Albatross. Follow the [Nextendo developer documentation](https://wiki.nextendo.network/developers) for client registration and loopback redirect requirements. Set the client ID via the launcher's **Online** settings, or in the prepared game folder's `config.ini`:
 
 ```ini
 [online]
@@ -46,12 +46,14 @@ nextendo.client_id = nxc_your_client_id
 
    Or set `NEXTENDO_CLIENT_ID` in the environment.
 
-2. In the launcher or the in-game Online settings, choose **Nextendo Online** and **Sign in**. A browser opens on nextendo.network; approve the permissions (`identity friends presence game.matchmaking`). The password never reaches Project Dodo.
+2. In the launcher or the in-game Online settings, choose **Nextendo Online** and **Sign in**. A browser opens on nextendo.network; approve the permissions (`identity friends presence game.matchmaking`). The password never reaches Project Albatross.
 3. Launch **3.0.3** and play online as on a Switch linked to Nextendo.
 
 Tokens are stored in `<data root>/nextendo_account.json`. Do not share that file. The pid and the baasUserID are never shown in the UI or logs.
 
 ## When a visit fails
+
+Albatross's account API accepts the Nextendo HTTPS domains and loopback test endpoints. Account API requests report redirects as errors. The browser sign-in still uses the normal OAuth navigation flow. Automated tests run against a local mock. Live sign-in and multiplayer remain unverified for this branch.
 
 On a console, the game's error code fills the screen. Here it shows as a short message, and Settings > Online explains it. An error during Local Play, or just after it (until the game opens an online socket, or for 10 s), is only logged. The log says how far the connection got, in lines starting with `online:`:
 
@@ -64,6 +66,7 @@ On a console, the game's error code fills the screen. Here it shows as a short m
 |---|---|
 | 2306-0802 | The login server's TLS connection works, then the game shows the code and never connects to the secure server. The server refused the login; the code and the log don't say why. Possible causes: an e-mail that isn't confirmed, a Discord that isn't linked, or the account being online elsewhere. One player's login worked after they linked Discord. |
 | 2618-0513 | Login and the secure server work, the NAT-check names resolve, and the code comes about 8 s later: no connection to the other player. The cause can be either player's network or the server: the code and the log don't say which. One player also got this code joining from Nextendo's Ryujinx, whose panel called their NAT "Open". |
+| 2219-3004 | Dodo 0.12.1 reports a preceding HTTP 404 in one log. The client/server cause remains unresolved. |
 | 2618-0519 | Reported without a log, as a failed connection between consoles. |
 
 Windows' firewall is one possible cause of the last two. Sign-in and matchmaking are outgoing, and it lets answers to what the game sent back in, so they work either way. With inbound blocked (the default without an allow rule), it can drop a player's datagrams that come before the game has sent to that address and port, or from another port, as behind some NATs. If both sides send to each other's address and port, they can still connect. Windows normally asks about a program the first time it listens on an address other than loopback. Declining, or never seeing the prompt (behind a full-screen game, with notifications off, or without administrator rights), can leave it blocked or add a block rule, and a block rule wins over an allow rule. Rules follow the program's full path: after the folder moves, the old allow rule no longer applies, and a block rule left at the new path does. The program never changes firewall rules. None of this applies to Steam Deck (Proton) or Android.
@@ -72,7 +75,7 @@ Windows' firewall is one possible cause of the last two. Sign-in and matchmaking
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `NEXTENDO_CLIENT_ID` | OAuth client id | `nxc_t63scKVq2hF1` |
+| `NEXTENDO_CLIENT_ID` | OAuth client ID | Set by the installation |
 | `NEXTENDO_API` | Account API base. Only `https://*.nextendo.network` or a loopback address is accepted: every request carries the account token. | `https://nextendo.network` |
 | `NEXTENDO_AUTH` | Browser authorize host (same rule) | same as `NEXTENDO_API` |
 | `NEXTENDO_SERVER_IP` | Address the Nintendo names resolve to | `51.178.29.194` |

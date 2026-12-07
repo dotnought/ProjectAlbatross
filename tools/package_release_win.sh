@@ -3,7 +3,7 @@
 # game's library is (the player and game/windows-x64/acnh_game.dll share C++ exceptions: one compiler family): the
 # launcher and the player (built with NX_GAME_FROM_FOLDER: no game code) twice, acnh.exe for x86-64-v3 (AVX2) and
 # acnh_compat.exe for x86-64-v2, which the launcher starts on older CPUs, SDL3.dll (zlib) and the Visual C++
-# runtime (redistributable) beside them, and "Start ACNHRecomp.bat". The launcher prepares the game folder from the
+# runtime (redistributable) beside them, and "Start Albatross.bat". The launcher prepares the game folder from the
 # player's extracted ExeFS and RomFS (prepare/README.md) with the tools beside it, tools/zig (tools/fetch_zig.py) and
 # tools/shaders (tools/build_shader_tool.py), and acnh_prepare.exe, its command line; the player plays that folder
 # (game/windows-x64/). libvpx and libvorbis are linked in (vcpkg's static libraries); the Vulkan loader comes with the
@@ -11,7 +11,7 @@
 # usage: tools/package_release_win.sh <version> <SDL3 VC prefix> <movie libraries prefix> <Vulkan-Headers include>
 #   <SDL3 VC prefix>: SDL's SDL3-devel-<x.y.z>-VC.zip, extracted (https://github.com/libsdl-org/SDL/releases)
 #   <movie libraries prefix>: vcpkg's installed/x64-windows-static-md-release (libvpx, libvorbis)
-#                                                    -> private/release/ACNHRecomp-<version>-windows-x64.zip
+#                                                    -> private/release/ProjectAlbatross-<version>-windows-x64.zip
 # needs: clang-cl, cmake, ninja, zip (or 7z), and the environment of vcvars64.bat; Python 3 and the .NET 10 SDK (the
 #        shader tool, NativeAOT, links with the Visual Studio C++ tools), and the network (zig from ziglang.org)
 cd "$(dirname "$0")/.." || exit 1
@@ -25,7 +25,7 @@ VKH=${4:?$USAGE}
 [ -n "$VCToolsRedistDir" ] || { echo "run it in a Visual Studio x64 environment (vcvars64.bat)"; exit 1; }
 git diff --quiet HEAD -- || { echo "uncommitted changes: commit first (the package is made from HEAD)"; exit 1; }
 BUILD=private/release/build-win
-OUT=private/release/ACNHRecomp-$VER-windows-x64
+OUT=private/release/ProjectAlbatross-$VER-windows-x64
 rm -rf "${OUT:?}" "$OUT.zip"
 mkdir -p "$OUT"
 
@@ -55,6 +55,18 @@ get dlss/LICENSE.txt "$DLSS_URL/LICENSE.txt"
 get dlss/lib/nvsdk_ngx_d.lib "$DLSS_URL/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib"
 get dlss/bin/nvngx_dlss.dll "$DLSS_URL/lib/Windows_x86_64/rel/nvngx_dlss.dll"
 
+# Verify the runtime redistributables against the official packages for the versions above.
+# Update these hashes from the vendor distribution when bumping SDL3, FidelityFX or DLSS.
+{
+    printf '%s  %s\n' '1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0' "$SDL/lib/x64/SDL3.dll"
+    cat <<'HASHES'
+38a56a01fb3565c0757d9f5c1e4e69de4b65e5f2e5769b323b200dc1f142bab9  private/third_party/ffx/bin/amd_fidelityfx_loader_vk.dll
+4a7e895af6e0b615d40a84d59eb8c2b1054ad91cdd0c739567940270d51bdab7  private/third_party/ffx/bin/amd_fidelityfx_upscaler_vk.dll
+d002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4  private/third_party/ffx/bin/amd_fidelityfx_framegeneration_vk.dll
+d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e  private/third_party/dlss/bin/nvngx_dlss.dll
+HASHES
+} | sha256sum -c -
+
 echo "== launcher and player (clang-cl)"
 # Configured every time: CMake looks for the FidelityFX and DLSS SDKs when it configures.
 cmake -S . -B "$BUILD" -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DNX_GAME=acnh \
@@ -68,7 +80,7 @@ cmake -S . -B "$BUILD-v2" -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPI
         -DNX_X86_LEVEL=v2 "-DCMAKE_PREFIX_PATH=$SDL;$MOVIE" "-DNX_VULKAN_INCLUDE=$VKH" >/dev/null
 cmake --build "$BUILD-v2" --target acnh
 
-R=$OUT/ACNHRecomp
+R=$OUT/ProjectAlbatross
 mkdir -p "$R"
 cp "$BUILD/acnhrecomp_launcher.exe" "$R/ACNHRecomp Launcher.exe"
 cp "$BUILD/acnh.exe" "$R/acnh.exe"
@@ -110,12 +122,12 @@ mkdir -p "$R/tools"
 cp -a "$ZIG" "$R/tools/zig"
 env -u Platform -u PLATFORM "$PY" tools/build_shader_tool.py win-x64 "$R/tools/shaders"
 [ -f "$R/tools/zig/zig.exe" ] && [ -f "$R/tools/shaders/spirv_harness.exe" ] || { echo "the preparation's tools are missing"; exit 1; }
-printf '@echo off\r\nrem Double-click: opens the launcher, which prepares the game folder (or takes one prepared before).\r\ncd /d "%%~dp0"\r\nstart "" "ACNHRecomp Launcher.exe"\r\n' > "$R/Start ACNHRecomp.bat"
+printf '@echo off\r\nrem Double-click: opens the launcher, which prepares the game folder (or takes one prepared before).\r\ncd /d "%%~dp0"\r\nstart "" "ACNHRecomp Launcher.exe"\r\n' > "$R/Start Albatross.bat"
 # The pt-BR translation and the SpeedFix files, which the player copies into the game folder (mod_fetch.cpp).
 tools/bundle_mods.sh "$R"
 cp recomplauncher.json "$R/recomplauncher.json"  # RecompLauncher sets the game up and starts it (README.md)
 tools/release_readme.sh "$R" windows "$VER" "$BUILD"
-if command -v zip >/dev/null; then (cd "$OUT" && zip -qr "../$(basename "$OUT").zip" ACNHRecomp)
-else (cd "$OUT" && 7z a -tzip -bso0 "../$(basename "$OUT").zip" ACNHRecomp); fi
+if command -v zip >/dev/null; then (cd "$OUT" && zip -qr "../$(basename "$OUT").zip" ProjectAlbatross)
+else (cd "$OUT" && 7z a -tzip -bso0 "../$(basename "$OUT").zip" ProjectAlbatross); fi
 rm -rf "${OUT:?}"
 ls -la "$OUT.zip"

@@ -1,2 +1,20 @@
-// The icon of acnh.exe and of the launcher (Explorer, the taskbar, shortcuts). CMakeLists.txt / launcher.cmake.
+// Icon and Explorer metadata for the Albatross executables.
 1 ICON "acnhrecomp.ico"
+
+1 VERSIONINFO
+FILEOS 0x00040004L
+FILETYPE 0x00000001L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "Project Albatross\0"
+            VALUE "ProductName", "Project Albatross\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

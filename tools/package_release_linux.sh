@@ -1,7 +1,7 @@
 #!/bin/bash
 # The Linux release package: the launcher and the player (built with NX_GAME_FROM_FOLDER: no game code) twice, acnh for
 # x86-64-v3 (AVX2) and acnh_compat for x86-64-v2, which the launcher starts on older CPUs (launcher/cpu_check.cpp), with
-# SDL3 (zlib), libvpx (BSD), libvorbis and libogg (BSD) beside them, found through $ORIGIN, and "Start ACNHRecomp.sh".
+# SDL3 (zlib), libvpx (BSD), libvorbis and libogg (BSD) beside them, found through $ORIGIN, and "Start Albatross.sh".
 # The launcher prepares the game folder from the player's extracted ExeFS and RomFS (prepare/README.md) with the tools
 # beside it, tools/zig (tools/fetch_zig.py) and tools/shaders (tools/build_shader_tool.py), and acnh_prepare, its
 # command line; the player plays that folder (game/linux-x64/). The Vulkan loader and driver are the system's. Built on
@@ -9,7 +9,7 @@
 # usage: tools/package_release_linux.sh <version> [<SDL3 prefix> [<Vulkan-Headers include>]]
 #   <SDL3 prefix>: an SDL3 install (cmake --install of SDL's SDL3-<x.y.z>.tar.gz); default: the system's
 #   <Vulkan-Headers include>: default: the system's
-#                                                    -> private/release/ACNHRecomp-<version>-linux-x64.tar.gz
+#                                                    -> private/release/ProjectAlbatross-<version>-linux-x64.tar.gz
 # needs: clang, cmake, ninja, patchelf, libvulkan-dev, libvpx-dev, libvorbis-dev, python3, the .NET 10 SDK and zlib1g-dev
 #        (the shader tool, NativeAOT), and the network (zig from ziglang.org, checked against its SHA-256)
 cd "$(dirname "$0")/.." || exit 1
@@ -20,7 +20,7 @@ VKH=${3:-}
 [ "$(uname)" = Linux ] || { echo "Linux only"; exit 1; }
 git diff --quiet HEAD -- || { echo "uncommitted changes: commit first (the package is made from HEAD)"; exit 1; }
 BUILD=private/release/build-linux
-OUT=private/release/ACNHRecomp-$VER-linux-x64
+OUT=private/release/ProjectAlbatross-$VER-linux-x64
 rm -rf "${OUT:?}" "$OUT.tar.gz"
 mkdir -p "$OUT"
 
@@ -43,7 +43,7 @@ echo "== player for CPUs without AVX2"
         -DNX_X86_LEVEL=v2 ${SDL:+"-DCMAKE_PREFIX_PATH=$SDL"} ${VKH:+"-DNX_VULKAN_INCLUDE=$VKH"} >/dev/null
 cmake --build "$BUILD-v2" --target acnh
 
-R=$OUT/ACNHRecomp
+R=$OUT/ProjectAlbatross
 mkdir -p "$R"
 cp "$BUILD/acnhrecomp_launcher" "$R/ACNHRecomp Launcher"
 cp "$BUILD/acnh" "$R/acnh"
@@ -81,18 +81,18 @@ cp -a "$ZIG" "$R/tools/zig"
 "$PY" tools/build_shader_tool.py linux-x64 "$R/tools/shaders"
 [ -x "$R/tools/zig/zig" ] && [ -x "$R/tools/shaders/spirv_harness" ] || { echo "the preparation's tools are missing"; exit 1; }
 
-cat > "$R/Start ACNHRecomp.sh" <<'EOF'
+cat > "$R/Start Albatross.sh" <<'EOF'
 #!/bin/bash
 # Run it (or open it from the file manager): opens the launcher.
 cd "$(dirname "$0")" || exit 1
 exec "./ACNHRecomp Launcher" "$@"
 EOF
-chmod +x "$R/Start ACNHRecomp.sh"
+chmod +x "$R/Start Albatross.sh"
 # The pt-BR translation and the SpeedFix files, which the player copies into the game folder (mod_fetch.cpp).
 tools/bundle_mods.sh "$R"
 cp recomplauncher.json "$R/recomplauncher.json"  # RecompLauncher sets the game up and starts it (README.md)
 tools/release_readme.sh "$R" linux "$VER" "$BUILD"
 # A tarball keeps the executables executable.
-tar -czf "$OUT.tar.gz" -C "$OUT" ACNHRecomp
+tar -czf "$OUT.tar.gz" -C "$OUT" ProjectAlbatross
 rm -rf "${OUT:?}"
 ls -la "$OUT.tar.gz"

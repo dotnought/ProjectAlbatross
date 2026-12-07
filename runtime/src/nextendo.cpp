@@ -4,6 +4,7 @@
 #include "nextendo_http.h"
 #include "ldn_net.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -352,7 +353,7 @@ bool oauth_listen(const std::string& expect_state, std::string& code_out, int ti
     const char* ok =
         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
         "<!doctype html><html><body><p>Signed in to Nextendo. You can close this window and return to "
-        "Project Dodo.</p></body></html>";
+        "Project Albatross.</p></body></html>";
     send(client, ok, int(std::strlen(ok)), MSG_NOSIGNAL);
     sock_close(client);
     std::string req(buf);
@@ -608,12 +609,10 @@ void set_account(Account a) {
 }
 
 bool signed_in() {
+    if (client_id().empty()) return false;
     std::lock_guard lk(g_mu);
     return g_account.signed_in && !g_account.access_token.empty();
 }
-
-// ACNHRecomp's registered public PKCE app on Nextendo Network.
-constexpr const char* kDefaultClientId = "nxc_t63scKVq2hF1";
 
 std::string client_id() {
     if (const char* e = std::getenv("NEXTENDO_CLIENT_ID"); e && e[0]) return e;
@@ -627,30 +626,41 @@ std::string client_id() {
         if (!from_cfg.empty()) return from_cfg;
     }
 #endif
-    return kDefaultClientId;
+    return {};
 }
 
-// Every account request carries the bearer token, so an override may only name Nextendo over https, or this machine
-// (a developer's test server). Anything else falls back to the real server, loudly.
-static std::string checked_base(const char* var, const std::string& fallback) {
-    std::string b = env_or(var, fallback);
-    while (!b.empty() && b.back() == '/') b.pop_back();
-    if (b == fallback) return b;
-    std::string host;
-    bool https = false;
-    if (b.rfind("https://", 0) == 0) {
-        host = b.substr(8), https = true;
-    } else if (b.rfind("http://", 0) == 0) {
-        host = b.substr(7);
+// Accept only trusted API authorities. A URL base may have a path for local test servers.
+static bool trusted_base(const std::string& url) {
+    if (url.find_first_of("\\?#%") != std::string::npos ||
+        std::any_of(url.begin(), url.end(), [](unsigned char c) { return c <= 0x20 || c >= 0x7f; }))
+        return false;
+    const bool https = url.starts_with("https://");
+    if (!https && !url.starts_with("http://")) return false;
+    const size_t start = https ? 8 : 7;
+    const std::string authority = url.substr(start, url.find('/', start) - start);
+    if (authority.empty() || authority.find('@') != std::string::npos) return false;
+
+    const size_t port_at = authority.starts_with("[::1]") ? authority.find(':', 5) : authority.find(':');
+    if (port_at != std::string::npos) {
+        const auto port = authority.substr(port_at + 1);
+        if (port.empty() || port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos)
+            return false;
+        const int number = std::stoi(port);
+        if (number == 0 || number > 65535) return false;
     }
-    host = host.substr(0, host.find_first_of(":/"));
-    for (char& ch : host) ch = char(std::tolower(unsigned(ch)));
-    const bool loopback = host == "127.0.0.1" || host == "localhost" || host == "[::1]";
-    const bool nextendo = host == "nextendo.network" ||
-                          (host.size() > 17 && host.compare(host.size() - 17, 17, ".nextendo.network") == 0);
-    if (loopback || (https && nextendo)) return b;
-    log("nextendo: ignoring %s=%s (only https://*.nextendo.network or loopback); using %s", var, b.c_str(),
-        fallback.c_str());
+    std::string host = authority.substr(0, port_at);
+    for (char& c : host) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return host == "127.0.0.1" || host == "localhost" || host == "[::1]" ||
+           (https && (host == "nextendo.network" ||
+                      (host.ends_with(".nextendo.network") &&
+                       host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-") == std::string::npos)));
+}
+
+static std::string checked_base(const char* var, const std::string& fallback) {
+    std::string base = env_or(var, fallback);
+    while (!base.empty() && base.back() == '/') base.pop_back();
+    if (trusted_base(base)) return base;
+    log("nextendo: ignoring an invalid %s override (expected HTTPS Nextendo or loopback)", var);
     return fallback;
 }
 
@@ -720,7 +730,7 @@ void sign_in_start() {
         } done;
         const std::string cid = client_id();
         if (cid.empty()) {
-            set_error("Nextendo OAuth client id is empty.");
+            set_error("Configure a Nextendo OAuth client ID authorized for Project Albatross before signing in.");
             return;
         }
         const std::string verifier = random_token(32);
@@ -754,7 +764,7 @@ void sign_in_start() {
         set_account(a);
         save_account();
         ensure_online_identity();
-        log("nextendo: signed in as %s", account().username.c_str());
+        log("nextendo: signed in");
 #if !defined(NX_LAUNCHER_UI)
         presence_start();  // signed in from the settings screen while the game runs
 #endif
@@ -767,6 +777,7 @@ bool refresh_session() {
     static std::mutex refresh_mu;
     static uint64_t last_refresh = 0;  // under refresh_mu
     std::lock_guard rl(refresh_mu);
+    if (client_id().empty()) return false;
     Account a = account();
     if (a.refresh_token.empty()) return signed_in();
     if (now_unix() - last_refresh < 60) return !a.access_token.empty();  // refreshed a moment ago, maybe while we waited

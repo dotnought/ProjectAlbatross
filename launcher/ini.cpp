@@ -69,9 +69,9 @@ bool Ini::save() {
         std::string s = k.substr(0, k.find('.'));
         if (std::find(sections.begin(), sections.end(), s) == sections.end()) sections.push_back(s);
     }
-    std::ofstream f(u8(path_ + ".tmp"), std::ios::trunc);
+    std::ofstream f(u8(path_ + ".tmp"), std::ios::binary | std::ios::trunc);
     if (!f) return false;
-    f << "# Project Dodo settings\n";
+    f << "# Project Albatross settings\n";
     for (const auto& s : sections) {
         f << "\n[" << s << "]\n";
         for (const auto& [k, v] : entries_)

@@ -7,6 +7,10 @@
 name: Build
 
 on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
@@ -35,13 +39,36 @@ jobs:
           INPUT: ${{ inputs.version }}
         run: |
           v=${INPUT:-${GITHUB_SHA::7}}
-          [[ $v =~ ^[A-Za-z0-9._-]+$ ]] || { echo "version: letters, digits and . _ - only"; exit 1; }
+          [[ $v =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || { echo "version: letters, digits and . _ - only"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  native-tests:
+    name: Asset-free Linux tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - name: Check packaging scripts
+        run: |
+          for script in tools/package_release_{win,linux,mac}.sh tools/release_readme.sh; do
+            bash -n "$script"
+          done
+      - name: Build and test
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake -S . -B build-tests -G Ninja -DNX_GAME=acnh -DNX_LAUNCHER=OFF -DNX_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build-tests --parallel 4
+          ctest --test-dir build-tests --output-on-failure --parallel 4
 
   windows:
     name: Windows x64
     needs: version
     runs-on: windows-2022
+    timeout-minutes: 60
     env:
       VERSION: ${{ needs.version.outputs.version }}
       NX_RELEASE_VERSION: ${{ needs.version.outputs.version }}  # the version the programs show (#76)
@@ -49,10 +76,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 0  # the launcher's version (git describe)
-      - uses: ilammy/msvc-dev-cmd@v1  # vcvars64: clang-cl links against the Windows SDK and the C runtime
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1 | vcvars64: clang-cl links against the Windows SDK and the C runtime
         with:
           arch: x64
       - name: SDL3, Vulkan headers
@@ -65,9 +93,17 @@ jobs:
         run: |
           "$(cygpath -u "$VCPKG_INSTALLATION_ROOT")/vcpkg.exe" install libvpx:x64-windows-static-md-release \
               libvorbis:x64-windows-static-md-release zlib:x64-windows-static-md-release --disable-metrics
-      - uses: actions/setup-dotnet@v5  # the shader tool; NativeAOT links with the Visual Studio C++ tools above
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1  # v5 | the shader tool; NativeAOT links with the Visual Studio C++ tools above
         with:
           dotnet-version: ${{ env.DOTNET }}
+      - name: Build and run Windows tests
+        run: |
+          export PATH="/c/Program Files/LLVM/bin:$PATH"
+          VCPKG_PREFIX="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows-static-md-release"
+          cmake -S . -B private/ci-tests -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl \
+            -DNX_GAME=acnh -DNX_LAUNCHER=OFF -DNX_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$VCPKG_PREFIX"
+          cmake --build private/ci-tests --parallel 4
+          ctest --test-dir private/ci-tests --output-on-failure --parallel 4
       - name: Package
         run: |
           export PATH="/c/Program Files/LLVM/bin:$PATH"
@@ -75,14 +111,58 @@ jobs:
           tools/package_release_win.sh "$VERSION" "$T/SDL3-$SDL3" \
               "$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows-static-md-release" \
               "$T/Vulkan-Headers-$VK_HEADERS/include"
-      - uses: actions/upload-artifact@v7
+      - name: Verify Windows archive contents
+        run: |
+          python - "private/release/ProjectAlbatross-$VERSION-windows-x64.zip" <<'PY'
+          import sys
+          from pathlib import PurePosixPath
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as archive:
+              entries = {name.removeprefix("ProjectAlbatross/"): name
+                         for name in archive.namelist() if name.startswith("ProjectAlbatross/")}
+              required = {"ACNHRecomp Launcher.exe", "Start Albatross.bat", "acnh.exe",
+                          "acnh_compat.exe", "acnh_prepare.exe", "SDL3.dll",
+                          "tools/zig/zig.exe", "tools/shaders/spirv_harness.exe",
+                          "mods/bundle.txt", "LICENSE.txt", "README.txt"}
+              missing = required - entries.keys()
+              if missing:
+                  raise SystemExit("Missing package files: " + ", ".join(sorted(missing)))
+
+              listed = set(archive.read(entries["mods/bundle.txt"]).decode("utf-8").splitlines()[1:])
+              shipped = {name.removeprefix("mods/") for name in entries
+                         if name.startswith("mods/") and not name.endswith("/") and name != "mods/bundle.txt"}
+              if listed != shipped or not all(any(name.startswith(mod + "/romfs/") for name in shipped)
+                                               for mod in ("ptbr", "speedfix60")):
+                  raise SystemExit("Expected both pinned upstream mod bundles and their complete manifest")
+
+              sources = {"exefs", "firmware", "device_save", "profiles"}
+              for name in archive.namelist():
+                  path = PurePosixPath(name.lower())
+                  parts = path.parts
+                  mod = parts[:4] in (("projectalbatross", "mods", "ptbr", "romfs"),
+                                      ("projectalbatross", "mods", "speedfix60", "romfs"))
+                  if (parts[0] != "projectalbatross" or ".." in parts or set(parts) & sources
+                      or ("romfs" in parts and not mod)
+                      or path.suffix in {".keys", ".nsp", ".xci", ".nca", ".nso", ".npdm", ".tik"}
+                      or path.name in {"acnh_game.dll", "romfs.pak", "spirv.pak", "nextendo_account.json"}):
+                      raise SystemExit("Unexpected content in package: " + name)
+          PY
+      - name: Record Windows archive checksum
+        run: |
+          cd private/release
+          sha256sum "ProjectAlbatross-$VERSION-windows-x64.zip" > "ProjectAlbatross-$VERSION-windows-x64.zip.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
-          path: private/release/ACNHRecomp-${{ env.VERSION }}-windows-x64.zip
-          archive: false
+          name: ProjectAlbatross-${{ env.VERSION }}-windows-x64
+          path: |
+            private/release/ProjectAlbatross-${{ env.VERSION }}-windows-x64.zip
+            private/release/ProjectAlbatross-${{ env.VERSION }}-windows-x64.zip.sha256
           if-no-files-found: error
 
   macos:
     name: macOS arm64
+    if: github.event_name == 'workflow_dispatch'
     needs: version
     runs-on: macos-15  # GitHub dropped macos-14; Homebrew's libraries here need macOS 15 (checked by the package script)
     env:
@@ -90,33 +170,36 @@ jobs:
       NX_RELEASE_VERSION: ${{ needs.version.outputs.version }}  # the version the programs show (#76)
       MACOSX_DEPLOYMENT_TARGET: "15.0"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Tools
         run: brew install ninja sdl3 molten-vk vulkan-loader vulkan-headers libvpx libvorbis
-      - uses: actions/setup-dotnet@v5  # the shader tool (NativeAOT, with Xcode's command line tools)
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1  # v5 | the shader tool (NativeAOT, with Xcode's command line tools)
         with:
           dotnet-version: ${{ env.DOTNET }}
       - name: Package
         run: tools/package_release_mac.sh "$VERSION"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
-          path: private/release/ACNHRecomp-${{ env.VERSION }}-macOS-arm64.zip
+          path: private/release/ProjectAlbatross-${{ env.VERSION }}-macOS-arm64.zip
           archive: false
           if-no-files-found: error
 
   linux:
     name: Linux x64
+    if: github.event_name == 'workflow_dispatch'
     needs: version
     runs-on: ubuntu-22.04  # glibc 2.35: what the package runs on, and newer
     env:
       VERSION: ${{ needs.version.outputs.version }}
       NX_RELEASE_VERSION: ${{ needs.version.outputs.version }}  # the version the programs show (#76)
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Tools
         run: |
           sudo apt-get update
@@ -130,7 +213,7 @@ jobs:
                libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev \
                libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev libwayland-dev \
                wayland-protocols libdecor-0-dev
-      - uses: actions/setup-dotnet@v5  # the shader tool
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1  # v5 | the shader tool
         with:
           dotnet-version: ${{ env.DOTNET }}
       - name: SDL3, Vulkan headers
@@ -149,8 +232,8 @@ jobs:
           CC: clang-18
           CXX: clang++-18
         run: tools/package_release_linux.sh "$VERSION" "$RUNNER_TEMP/sdl3" "$RUNNER_TEMP/Vulkan-Headers-$VK_HEADERS/include"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
-          path: private/release/ACNHRecomp-${{ env.VERSION }}-linux-x64.tar.gz
+          path: private/release/ProjectAlbatross-${{ env.VERSION }}-linux-x64.tar.gz
           archive: false
           if-no-files-found: error

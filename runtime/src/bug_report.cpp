@@ -9,8 +9,11 @@
 #include <fstream>
 #include <sstream>
 #include <thread>
+#include <vector>
 
-#if defined(__APPLE__)
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__APPLE__)
 #include <sys/sysctl.h>
 #endif
 #if !defined(_WIN32)
@@ -19,6 +22,7 @@
 
 #if !defined(__ANDROID__)
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_process.h>
 #endif
 
 #include <nx/runtime.h>
@@ -112,18 +116,39 @@ fs::path destination() {
 }
 
 bool zip_folder(const fs::path& dir, const fs::path& zip) {
-    std::string d = utf8(dir), z = utf8(zip);
-#if defined(__APPLE__)
-    std::string cmd = "ditto -c -k --norsrc --keepParent \"" + d + "\" \"" + z + "\"";
-#elif defined(_WIN32)
-    std::string cmd = "powershell -NoProfile -Command \"Compress-Archive -Path '" + d + "' -DestinationPath '" + z + "'\"";
-#elif defined(__ANDROID__)
-    std::string cmd;
+#if defined(__ANDROID__)
+    return false;  // keep the uncompressed report
 #else
-    std::string cmd = "cd \"" + utf8(dir.parent_path()) + "\" && zip -qr \"" + z + "\" \"" + utf8(dir.filename()) + "\"";
-#endif
     std::error_code ec;
-    return !cmd.empty() && std::system(cmd.c_str()) == 0 && fs::exists(zip, ec);
+    const fs::path input = fs::absolute(dir, ec);
+    if (ec) return false;
+    const fs::path output = fs::absolute(zip, ec);
+    if (ec) return false;
+#if defined(__APPLE__)
+    const std::vector<std::string> args = {"/usr/bin/ditto", "-c", "-k", "--norsrc", "--keepParent",
+                                           utf8(input), utf8(output)};
+#elif defined(_WIN32)
+    wchar_t system[MAX_PATH];
+    const UINT size = GetSystemDirectoryW(system, MAX_PATH);
+    if (!size || size >= MAX_PATH) return false;
+    const std::vector<std::string> args = {utf8(fs::path(system) / "tar.exe"), "-a", "-cf", utf8(output),
+                                           "-C", utf8(input.parent_path()), utf8(input.filename())};
+#else
+    std::vector<std::string> args = {"zip", "-qj", utf8(output)};
+    for (const char* name : {"nx.log", "nx-previous.log", "config.ini", "system.txt"})
+        if (fs::is_regular_file(input / name, ec)) args.push_back(utf8(input / name));
+    if (args.size() == 3) return false;
+#endif
+    std::vector<const char*> argv;
+    for (const auto& arg : args) argv.push_back(arg.c_str());
+    argv.push_back(nullptr);
+    SDL_Process* proc = SDL_CreateProcess(argv.data(), false);
+    if (!proc) return false;
+    int code = -1;
+    const bool ok = SDL_WaitProcess(proc, true, &code) && code == 0;
+    SDL_DestroyProcess(proc);
+    return ok && fs::is_regular_file(output, ec);
+#endif
 }
 
 }  // namespace
@@ -145,10 +170,19 @@ std::string write_bug_report(std::string& error) {
     char stamp[32];
     std::time_t t = std::time(nullptr);
     std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&t));
-    fs::path dir = destination() / (std::string("ACNH-Recomp-report-") + stamp);
+    const fs::path base = destination() / (std::string("ACNH-Recomp-report-") + stamp);
     std::error_code ec;
-    fs::create_directories(dir, ec);
-    if (ec) return error = ec.message(), "";
+    fs::path dir;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        fs::path candidate = base;
+        if (attempt) candidate += "-" + std::to_string(attempt);
+        if (fs::create_directory(candidate, ec)) {
+            dir = std::move(candidate);
+            break;
+        }
+        if (ec) return error = ec.message(), "";
+    }
+    if (dir.empty()) return error = "could not reserve a report folder", "";
     copy_scrubbed(log, dir / "nx.log");
     copy_scrubbed(log + ".prev", dir / "nx-previous.log");
     copy_scrubbed(plat::data_root() + "/config.ini", dir / "config.ini");

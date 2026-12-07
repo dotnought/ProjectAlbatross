@@ -145,7 +145,9 @@ static void test_good_and_versions() {
     CHECK(r.modules.size() == 3 && r.modules[0].name == "main" && r.modules[0].valid && r.modules[2].name == "subsdk0");
     CHECK(r.modules[0].image_size == 0x2000 + NsoParts().data.size());
     CHECK(r.romfs.walked && r.romfs.files == uint64_t(files) && r.romfs.missing_dirs.empty() && !r.romfs.skeleton);
-    CHECK(r.exefs == s(g / "ExeFS") && r.romfs.path == s(g / "RomFS"));
+    std::error_code ec;
+    CHECK(fs::equivalent(fs::u8path(r.exefs), g / "ExeFS", ec) && !ec);
+    CHECK(fs::equivalent(fs::u8path(r.romfs.path), g / "RomFS", ec) && !ec);
     const Message* sum = r.find("prepare.romfs.summary");
     CHECK(sum && sum->args.size() == 2 && sum->args[0] == std::to_string(files));
     CHECK(r.dlc.empty());
@@ -641,7 +643,7 @@ static void test_romfs_pak() {
     add("a/B", pattern(5, 5));
     add("a/a", pattern(6, 6));
     add("a b/c", pattern(7, 7));
-    add("Z", pattern(8, 8));
+    add("Z-upper", pattern(8, 8));  // differs by more than case on NTFS and APFS
     add("z", pattern(9, 9));
     add("deep/er/and/deeper/file.zs", pattern(70, 10));
     fs::create_directories(t / "Empty" / "Folder");  // not in the pack

@@ -1,12 +1,12 @@
 #!/bin/bash
 # The macOS release package: the launcher and the player (acnh, built with NX_GAME_FROM_FOLDER: no game code), with
 # what they need beside them so that nothing has to be installed: SDL3 (zlib), the Vulkan loader (Apache 2.0),
-# MoltenVK (Apache 2.0) and its driver file, libvpx (BSD), libvorbis and libogg (BSD), and "Start ACNHRecomp.command"
+# MoltenVK (Apache 2.0) and its driver file, libvpx (BSD), libvorbis and libogg (BSD), and "Start Albatross.command"
 # to double-click. The launcher prepares the game folder from the player's extracted ExeFS and RomFS
 # (prepare/README.md) with the tools in Contents/Resources/tools: zig (tools/fetch_zig.py) and the shader tool
 # (tools/build_shader_tool.py); acnh_prepare, its command line, is beside the launcher. The player plays that folder
 # (game/macos-arm64/).
-# usage: tools/package_release_mac.sh <version>      -> private/release/ACNHRecomp-<version>-macOS-arm64.zip
+# usage: tools/package_release_mac.sh <version>      -> private/release/ProjectAlbatross-<version>-macOS-arm64.zip
 # needs: cmake, ninja, brew install sdl3 molten-vk vulkan-loader vulkan-headers libvpx libvorbis; python3, the .NET 10
 #        SDK (the shader tool, NativeAOT) and the network (zig from ziglang.org)
 cd "$(dirname "$0")/.." || exit 1
@@ -18,7 +18,7 @@ VER=${1:?usage: tools/package_release_mac.sh <version>}
 git diff --quiet HEAD -- || { echo "uncommitted changes: commit first (the package is made from HEAD)"; exit 1; }
 BREW=$(brew --prefix)
 BUILD=private/release/build-mac
-OUT=private/release/ACNHRecomp-$VER-macOS-arm64
+OUT=private/release/ProjectAlbatross-$VER-macOS-arm64
 rm -rf "${OUT:?}" "$OUT.zip"
 mkdir -p "$OUT"
 
@@ -33,13 +33,12 @@ echo "== launcher and player"
         -DNX_GAME_FROM_FOLDER=ON -DCMAKE_PREFIX_PATH="$BREW" >/dev/null
 cmake --build "$BUILD" --target acnhrecomp_launcher acnh acnh_prepare
 
-R=$OUT/ACNHRecomp
-# ACNHRecomp.app (named Project Dodo in Info.plist; the file name stays, so a copy installed in Applications is
-# replaced, not doubled): the launcher is the app (its icon, Applications, the Dock); the player, acnh_prepare, the libraries
+R=$OUT/ProjectAlbatross
+# Project Albatross.app bundles the launcher, player, acnh_prepare, and runtime libraries.
 # and MoltenVK go beside it in Contents/MacOS, where the launcher (files.cpp own_dir) and the player
 # (platform_mac.cpp) look; MoltenVK's ICD file and the preparation's tools (zig's lib folder is thousands of headers
 # and sources, no code to sign one by one) in Contents/Resources (code only in MacOS, for the bundle's signature).
-APP=$R/ACNHRecomp.app
+APP="$R/Project Albatross.app"
 M=$APP/Contents/MacOS
 mkdir -p "$M" "$APP/Contents/Resources"
 cp "$BUILD/acnhrecomp_launcher" "$M/ACNHRecomp Launcher"
@@ -51,9 +50,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Project Dodo</string>
-    <key>CFBundleDisplayName</key><string>Project Dodo</string>
-    <key>CFBundleIdentifier</key><string>io.github.acnhrecomp</string>
+    <key>CFBundleName</key><string>Project Albatross</string>
+    <key>CFBundleDisplayName</key><string>Project Albatross</string>
+    <key>CFBundleIdentifier</key><string>io.github.dotnought.ProjectAlbatross</string>
     <key>CFBundleExecutable</key><string>ACNHRecomp Launcher</string>
     <key>CFBundleIconFile</key><string>acnhrecomp</string>
     <key>CFBundlePackageType</key><string>APPL</string>
@@ -146,17 +145,17 @@ for f in "$M/acnh" "$M/ACNHRecomp Launcher" "$M/acnh_prepare" "$M"/*.dylib "$TOO
   fi
 done
 
-cat > "$R/Start ACNHRecomp.command" <<'CMD'
+cat > "$R/Start Albatross.command" <<'CMD'
 #!/bin/bash
-# Double-click the first time: frees ACNHRecomp.app of the download quarantine (macOS blocks unsigned downloaded
-# apps) and opens it. Afterwards ACNHRecomp.app opens by itself; its home page installs it in Applications.
+# Double-click the first time: frees Project Albatross.app of the download quarantine (macOS blocks unsigned downloaded
+# apps) and opens it. Afterwards Project Albatross.app opens by itself; its home page installs it in Applications.
 cd "$(dirname "$0")" || exit 1
 xattr -dr com.apple.quarantine . 2>/dev/null
-open ACNHRecomp.app
+open "Project Albatross.app"
 CMD
-chmod +x "$R/Start ACNHRecomp.command"
+chmod +x "$R/Start Albatross.command"
 cp recomplauncher.json "$R/recomplauncher.json"  # RecompLauncher sets the game up and starts it (README.md)
 tools/release_readme.sh "$R" macos "$VER" "$BUILD"
-(cd "$OUT" && ditto -c -k --sequesterRsrc --keepParent ACNHRecomp "../$(basename "$OUT").zip")
+(cd "$OUT" && ditto -c -k --sequesterRsrc --keepParent ProjectAlbatross "../$(basename "$OUT").zip")
 rm -rf "${OUT:?}"
 ls -la "$OUT.zip"

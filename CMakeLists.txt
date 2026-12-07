@@ -241,6 +241,9 @@ if(NX_TESTS AND NOT ANDROID)
     add_executable(astc_test tests/astc_test.cpp runtime/src/nvn/nvn_astc.cpp)
     target_include_directories(astc_test PRIVATE runtime/src/nvn)
     add_test(NAME astc COMMAND astc_test --selftest)
+    add_executable(pipeline_cache_blob_test tests/pipeline_cache_blob_test.cpp)
+    target_include_directories(pipeline_cache_blob_test PRIVATE runtime/src/nvn)
+    add_test(NAME pipeline_cache_blob COMMAND pipeline_cache_blob_test)
     add_executable(shader_cache_test tests/shader_cache_test.cpp runtime/src/nvn/nvn_shaders.cpp
                    runtime/src/nvn/nvn_spirv_reflect.cpp)
     target_compile_definitions(shader_cache_test PRIVATE NX_SHADERS_STANDALONE)
@@ -352,6 +355,25 @@ endif()
 # Desktop: the game's code from the game folder (game/<platform>/lib<game>_game, which the preparation builds)
 # instead of linked into the executable: the player then only needs the folder.
 option(NX_GAME_FROM_FOLDER "Desktop: load the game's code from the game folder" OFF)
+
+if((NX_TESTS AND NOT ANDROID) OR NX_GEN_PROBE OR ANDROID OR NX_GAME_FROM_FOLDER)
+    include(FetchContent)
+    # zstd (BSD): the NookKit message patches unpack and repack the game's Message/*.sarc.zs in memory
+    # (runtime/src/nookkit.cpp). Fetched as a release archive on the first configure, static, library only.
+    set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_STATIC ON CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_DICTBUILDER OFF CACHE BOOL "" FORCE)
+    set(ZSTD_LEGACY_SUPPORT OFF CACHE BOOL "" FORCE)
+    set(ZSTD_MULTITHREAD_SUPPORT OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(zstd
+        URL https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
+        URL_HASH SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+        SOURCE_SUBDIR build/cmake
+        EXCLUDE_FROM_ALL)
+    FetchContent_MakeAvailable(zstd)
+endif()
 
 # Without the generated code (a checkout with no game data) only the tests, launcher and recompiler above are built.
 # Android builds the runtime without it too: the app (lib<game>.so) holds no game code and loads lib<game>_game.so,
@@ -804,21 +826,6 @@ endif()
 target_sources(${NX_GAME} PRIVATE runtime/src/hle_ssl.cpp runtime/src/hle_npns.cpp runtime/src/nextendo_token.cpp
     runtime/src/nextendo_status.cpp runtime/src/save_unlink.cpp)
 target_link_libraries(${NX_GAME} PRIVATE mbedtls mbedx509 mbedcrypto)
-# zstd (BSD): the NookKit message patches unpack and repack the game's Message/*.sarc.zs in memory
-# (runtime/src/nookkit.cpp). Fetched as a release archive on the first configure, static, library only.
-set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
-set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
-set(ZSTD_BUILD_STATIC ON CACHE BOOL "" FORCE)
-set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(ZSTD_BUILD_DICTBUILDER OFF CACHE BOOL "" FORCE)
-set(ZSTD_LEGACY_SUPPORT OFF CACHE BOOL "" FORCE)
-set(ZSTD_MULTITHREAD_SUPPORT OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(zstd
-    URL https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
-    URL_HASH SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
-    SOURCE_SUBDIR build/cmake
-    EXCLUDE_FROM_ALL)
-FetchContent_MakeAvailable(zstd)
 target_sources(${NX_GAME} PRIVATE runtime/src/nookkit.cpp)
 target_link_libraries(${NX_GAME} PRIVATE libzstd_static)
 if(WIN32)
