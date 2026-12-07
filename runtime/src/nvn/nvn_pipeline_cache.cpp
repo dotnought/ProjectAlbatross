@@ -2,7 +2,7 @@
 // creates on the fly. Pipelines are compiled the first time a draw needs them, inside the replay: the course's
 // stutters when new objects come in (16-42 ms replays on the RTX 3050). The blob's header is checked
 // here before the driver sees it (nvn_pipeline_cache_blob.h; idea from Timqt/d2r-android nvn_vulkan_pipeline_cache.inc,
-// MIT), and the file name carries the start of pipelineCacheUUID, so a file of an old driver is never opened. Saved
+// MIT), and the file name carries pipelineCacheUUID, so a file of an old driver is never opened. Saved
 // every 600 presents when it grew, to a .tmp file that is synced and then renamed over the old one.
 // NX_PIPELINE_CACHE=0: no cache (bisecting, or to measure first-run stutter).
 #include <cstdio>
@@ -53,20 +53,22 @@ VkPipelineCache pipeline_cache() {
     if (const char* e = std::getenv("NX_PIPELINE_CACHE"); e && e[0] == '0') return VK_NULL_HANDLE;
     VkPhysicalDeviceProperties p{};
     p_vkGetPhysicalDeviceProperties(vk_physical(), &p);
-    uint32_t uuid4;
-    std::memcpy(&uuid4, p.pipelineCacheUUID, 4);
-    char name[64];
-    std::snprintf(name, sizeof name, "/pipelines_%04x_%04x_%08x.bin", p.vendorID, p.deviceID, uuid4);
-    g_path = plat::data_root() + name;
+    char prefix[64];
+    std::snprintf(prefix, sizeof prefix, "/pipelines_%04x_%04x", p.vendorID, p.deviceID);
+    char uuid[VK_UUID_SIZE * 2 + 1]{};
+    for (size_t i = 0; i < VK_UUID_SIZE; ++i) std::snprintf(uuid + i * 2, 3, "%02x", unsigned(p.pipelineCacheUUID[i]));
+    const std::string base = plat::data_root() + prefix;
+    g_path = base + "_" + uuid + ".bin";
+    g_keys_path = base + ".keys";
     std::vector<uint8_t> data;
     if (FILE* f = plat::fopen_utf8(g_path, "rb")) {
-        plat::fseek64(f, 0, SEEK_END);
-        int64_t n = plat::ftell64(f);
-        plat::fseek64(f, 0, SEEK_SET);
-        if (n > 0 && size_t(n) <= kPipelineCacheMaxBytes)
-            data.resize(size_t(n)), data.resize(std::fread(data.data(), 1, data.size(), f));
-        else if (n > 0)
-            log("pipeline cache: %lld bytes is over the 64 MiB cap, starting empty", (long long)n);
+        const int64_t size = plat::fseek64(f, 0, SEEK_END) == 0 ? plat::ftell64(f) : -1;
+        if (size > 0 && uint64_t(size) <= kPipelineCacheMaxBytes && plat::fseek64(f, 0, SEEK_SET) == 0) {
+            data.resize(size_t(size));
+            if (std::fread(data.data(), 1, data.size(), f) != data.size()) data.clear();
+        } else if (size > 0 && uint64_t(size) > kPipelineCacheMaxBytes) {
+            log("pipeline cache: %lld bytes is over the 64 MiB cap, starting empty", (long long)size);
+        }
         std::fclose(f);
     }
     if (!data.empty() &&
@@ -74,17 +76,11 @@ VkPipelineCache pipeline_cache() {
         log("pipeline cache: stale/corrupt header, starting empty");
         data.clear();
     }
-    {  // the file of the name before the UUID was added is never read again; the .keys file keeps that name
-        char old[64];
-        std::snprintf(old, sizeof old, "/pipelines_%04x_%04x", p.vendorID, p.deviceID);
-        g_keys_path = plat::data_root() + old + ".keys";
-        std::error_code ec;
-        std::filesystem::remove(std::filesystem::u8path(plat::data_root() + old + ".bin"), ec);
-    }
     VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
     ci.initialDataSize = data.size();
     ci.pInitialData = data.empty() ? nullptr : data.data();
     if (p_vkCreatePipelineCache(vk_device(), &ci, nullptr, &g_cache) != VK_SUCCESS) {
+        data.clear();
         ci.initialDataSize = 0, ci.pInitialData = nullptr;  // a cache the driver refuses: start empty
         p_vkCreatePipelineCache(vk_device(), &ci, nullptr, &g_cache);
     }
@@ -101,7 +97,8 @@ void pipeline_cache_save() {
     if (!g_cache || g_saving.exchange(true)) return;
     std::thread([] {
         size_t n = 0;
-        if (p_vkGetPipelineCacheData(vk_device(), g_cache, &n, nullptr) == VK_SUCCESS && n > g_saved_size) {
+        if (p_vkGetPipelineCacheData(vk_device(), g_cache, &n, nullptr) == VK_SUCCESS &&
+            n > g_saved_size && n <= kPipelineCacheMaxBytes) {
             std::vector<uint8_t> data(n);
             if (p_vkGetPipelineCacheData(vk_device(), g_cache, &n, data.data()) == VK_SUCCESS) {
                 std::string tmp = g_path + ".tmp";
@@ -120,7 +117,10 @@ void pipeline_cache_save() {
                         ok = !ec;
                     }
                     if (ok) g_saved_size = n;
-                    else std::remove(tmp.c_str());
+                    else {
+                        std::error_code ec;
+                        std::filesystem::remove(std::filesystem::u8path(tmp), ec);
+                    }
                 }
             }
         }
