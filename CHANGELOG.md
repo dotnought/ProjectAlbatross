@@ -6,4 +6,4 @@
 - Blocked structurally incomplete imports with empty required save files. Profile operations require the exact listed name and exclude directory symlinks. The player takes an exclusive save lock where supported.
 - Kept account API traffic at its configured Nextendo or loopback endpoint. Nextendo sign-in and Discord Rich Presence use operator-configured application IDs.
 - Adopted upstream pipeline-cache header validation and atomic replacement. Cache files use the full Vulkan driver cache UUID.
-- Added Linux and Windows test stages to the build workflow. Windows artifacts use Albatross names and include an archive checksum and source revision.
+- Added Linux and Windows test stages to the build workflow. Windows artifacts use Albatross names and include an archive checksum and source revision. Application packages exclude game-derived mod bundles.

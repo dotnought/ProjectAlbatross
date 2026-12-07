@@ -88,7 +88,7 @@ For local multiplayer, use the Local Play option. The [Local Play guide](docs/LO
 
 The game uses its upstream language selection. The launcher **Mods** page imports RomFS or NookKit JSON mods, enables or disables them, and controls priority. A higher-priority mod wins when two RomFS mods replace the same path. Install mods that target the version you run and keep a save backup before testing patches that alter progression.
 
-Traditional Switch ExeFS patches are unsupported by the native mod loader. The bundled preparation-time SpeedFix has its own native integration and [license](prepare/recomp/acnh/SPEEDFIX.md). Individual third-party mod packs, hairstyles, clothing, villagers, dialogue mods, and audio mods require compatibility testing.
+Traditional Switch ExeFS patches are unsupported by the native mod loader. The preparation-time SpeedFix has its own native integration and [license](prepare/recomp/acnh/SPEEDFIX.md). Supply any required SpeedFix RomFS files separately from the application package. Individual third-party mod packs, hairstyles, clothing, villagers, dialogue mods, and audio mods require compatibility testing.
 
 ## Building from source
 
