@@ -111,6 +111,43 @@ jobs:
           tools/package_release_win.sh "$VERSION" "$T/SDL3-$SDL3" \
               "$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows-static-md-release" \
               "$T/Vulkan-Headers-$VK_HEADERS/include"
+      - name: Verify Windows archive contents
+        run: |
+          python - "private/release/ProjectAlbatross-$VERSION-windows-x64.zip" <<'PY'
+          import sys
+          from pathlib import PurePosixPath
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as archive:
+              entries = {name.removeprefix("ProjectAlbatross/"): name
+                         for name in archive.namelist() if name.startswith("ProjectAlbatross/")}
+              required = {"ACNHRecomp Launcher.exe", "Start Albatross.bat", "acnh.exe",
+                          "acnh_compat.exe", "acnh_prepare.exe", "SDL3.dll",
+                          "tools/zig/zig.exe", "tools/shaders/spirv_harness.exe",
+                          "mods/bundle.txt", "LICENSE.txt", "README.txt"}
+              missing = required - entries.keys()
+              if missing:
+                  raise SystemExit("Missing package files: " + ", ".join(sorted(missing)))
+
+              listed = set(archive.read(entries["mods/bundle.txt"]).decode("utf-8").splitlines()[1:])
+              shipped = {name.removeprefix("mods/") for name in entries
+                         if name.startswith("mods/") and not name.endswith("/") and name != "mods/bundle.txt"}
+              if listed != shipped or not all(any(name.startswith(mod + "/romfs/") for name in shipped)
+                                               for mod in ("ptbr", "speedfix60")):
+                  raise SystemExit("Expected both pinned upstream mod bundles and their complete manifest")
+
+              sources = {"exefs", "firmware", "device_save", "profiles"}
+              for name in archive.namelist():
+                  path = PurePosixPath(name.lower())
+                  parts = path.parts
+                  mod = parts[:4] in (("projectalbatross", "mods", "ptbr", "romfs"),
+                                      ("projectalbatross", "mods", "speedfix60", "romfs"))
+                  if (parts[0] != "projectalbatross" or ".." in parts or set(parts) & sources
+                      or ("romfs" in parts and not mod)
+                      or path.suffix in {".keys", ".nsp", ".xci", ".nca", ".nso", ".npdm", ".tik"}
+                      or path.name in {"acnh_game.dll", "romfs.pak", "spirv.pak", "nextendo_account.json"}):
+                      raise SystemExit("Unexpected content in package: " + name)
+          PY
       - name: Record Windows archive checksum
         run: |
           cd private/release
