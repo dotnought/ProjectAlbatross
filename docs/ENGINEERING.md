@@ -10,7 +10,7 @@ Albatross started at Dodo commit `d614b8d`, the tip of both repositories when th
 
 ## Upstream tracker triage
 
-All 20 open issues returned by GitHub's Dodo issue search were classified against the baseline. The domains below identify the relevant entry points and next reproducible test. Open pull requests are candidates unless explicitly identified as incorporated.
+All 22 open issues returned by GitHub's Dodo issue search were classified against the baseline. The domains below identify the relevant entry points and next reproducible test. Open pull requests are candidates unless explicitly identified as incorporated.
 
 | Area | Upstream references | Status and next check |
 | --- | --- | --- |
