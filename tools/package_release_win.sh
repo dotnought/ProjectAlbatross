@@ -55,6 +55,18 @@ get dlss/LICENSE.txt "$DLSS_URL/LICENSE.txt"
 get dlss/lib/nvsdk_ngx_d.lib "$DLSS_URL/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib"
 get dlss/bin/nvngx_dlss.dll "$DLSS_URL/lib/Windows_x86_64/rel/nvngx_dlss.dll"
 
+# Verify the runtime redistributables against the official packages for the versions above.
+# Update these hashes from the vendor distribution when bumping SDL3, FidelityFX or DLSS.
+{
+    printf '%s  %s\n' '1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0' "$SDL/lib/x64/SDL3.dll"
+    cat <<'HASHES'
+38a56a01fb3565c0757d9f5c1e4e69de4b65e5f2e5769b323b200dc1f142bab9  private/third_party/ffx/bin/amd_fidelityfx_loader_vk.dll
+4a7e895af6e0b615d40a84d59eb8c2b1054ad91cdd0c739567940270d51bdab7  private/third_party/ffx/bin/amd_fidelityfx_upscaler_vk.dll
+d002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4  private/third_party/ffx/bin/amd_fidelityfx_framegeneration_vk.dll
+d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e  private/third_party/dlss/bin/nvngx_dlss.dll
+HASHES
+} | sha256sum -c -
+
 echo "== launcher and player (clang-cl)"
 # Configured every time: CMake looks for the FidelityFX and DLSS SDKs when it configures.
 cmake -S . -B "$BUILD" -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DNX_GAME=acnh \

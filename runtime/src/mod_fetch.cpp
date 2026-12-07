@@ -18,6 +18,7 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #if defined(_WIN32)
@@ -100,6 +101,28 @@ std::string read_small(const fs::path& p) {
     return first_line(s);
 }
 
+// The shipped manifest names two RomFS bundles. Treat its paths as portable archive paths.
+bool bundle_path(const std::string& rel) {
+    if (!(rel.starts_with("ptbr/romfs/") || rel.starts_with("speedfix60/romfs/")) ||
+        rel.find_first_of("\\:<>|?*\"") != std::string::npos)
+        return false;
+    for (unsigned char c : rel)
+        if (c < 0x20 || c == 0x7f) return false;
+    for (size_t start = 0;;) {
+        const size_t end = rel.find('/', start);
+        const auto part = std::string_view(rel).substr(start, end - start);
+        if (part.empty() || part.back() == '.' || part.back() == ' ') return false;
+        if (end == std::string::npos) return true;
+        start = end + 1;
+    }
+}
+
+bool plain_path(const fs::path& path, fs::file_type expected) {
+    std::error_code ec;
+    const auto status = fs::symlink_status(path, ec);
+    return status.type() == fs::file_type::not_found || (!ec && status.type() == expected);
+}
+
 bool write_file(const fs::path& p, const std::string& data) {
     std::error_code ec;
     fs::create_directories(p.parent_path(), ec);
@@ -118,17 +141,35 @@ void mods_fetch() {
     if (!bundled("bundle.txt", list)) return;  // a build without them (development)
     const std::string version = first_line(list);
     const fs::path mods = fs::u8path(plat::data_root()) / "mods";
-    if (version.empty() || read_small(mods / ".bundle") == version) return;
+    const fs::path marker = mods / ".bundle";
+    if (!plain_path(mods, fs::file_type::directory) || !plain_path(marker, fs::file_type::regular)) {
+        log("mods: refusing to install through a nonstandard mods directory or bundle marker");
+        return;
+    }
+    if (version.empty() || read_small(marker) == version) return;
     std::vector<std::string> files;
     std::istringstream lines(list.substr(std::min(list.size(), list.find('\n') + 1)));
     for (std::string rel; std::getline(lines, rel);) {
         while (!rel.empty() && rel.back() == '\r') rel.pop_back();
-        if (!rel.empty() && rel.find("..") == std::string::npos && rel.find('/') != std::string::npos)
-            files.push_back(rel);
+        if (!bundle_path(rel)) {
+            log("mods: invalid bundled manifest path; existing mods were left alone");
+            return;
+        }
+        files.push_back(rel);
     }
-    // The folders these files go to are replaced whole: a file an older copy had and this one dropped goes too.
+    if (files.empty()) return;
+    // Remove only the directories for the two shipped bundles represented in the validated manifest.
     std::error_code ec;
-    for (const std::string& rel : files) fs::remove_all(mods / fs::u8path(rel.substr(0, rel.find('/'))), ec);
+    for (const std::string_view name : {"ptbr", "speedfix60"}) {
+        if (!std::any_of(files.begin(), files.end(), [name](const std::string& rel) {
+                return rel.starts_with(name) && rel[name.size()] == '/';
+            })) continue;
+        fs::remove_all(mods / fs::u8path(name), ec);
+        if (ec) {
+            log("mods: could not replace a bundled mod directory");
+            return;
+        }
+    }
     size_t copied = 0, bytes = 0;
     std::string data;
     for (const std::string& rel : files) {
@@ -139,7 +180,7 @@ void mods_fetch() {
         copied++, bytes += data.size();
     }
     const bool ok = copied == files.size();
-    if (ok) write_file(mods / ".bundle", version + "\n");
+    if (ok) write_file(marker, version + "\n");
     log("mods: the package's mods (%s) copied into %s: %zu of %zu files, %zu KB%s", version.c_str(), u8(mods).c_str(),
         copied, files.size(), bytes >> 10, ok ? "" : " (the rest: at the next start)");
 }
