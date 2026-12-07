@@ -69,7 +69,7 @@ bool write_file(const std::string& path, const std::string& data) {
 #endif
 }
 
-// Last HTTP status from a curl -D dump (follows -L redirects).
+// Last HTTP status from a curl -D dump (may include a proxy CONNECT status).
 int status_from_headers(const std::string& headers) {
     int status = 0;
     size_t i = 0;
@@ -147,6 +147,7 @@ HttpResponse http_request(const std::string& method, const std::string& url,
     if (!plat::https_request(method, url, h, body, r.status, r.body, r.error) && r.error.empty())
         r.error = "the request failed";
     if (r.status == 0 && r.error.empty()) r.error = "no response from Nextendo";
+    if (r.status >= 300 && r.status < 400) r.error = "unexpected Nextendo API redirect";
     return r;
 #endif
     const std::string body_path = temp_path("nx_http_body_");
@@ -166,7 +167,8 @@ HttpResponse http_request(const std::string& method, const std::string& url,
     }
 
     // Use -D for status (not -w %{http_code}): cmd-free CreateProcess still avoids % pitfalls if PATH wraps curl.
-    std::vector<std::string> argv = {"curl", "-sS", "-L", "--connect-timeout", "15", "--max-time", "45",
+    // Keep credentials at the configured endpoint and ignore per-user curl defaults for these requests.
+    std::vector<std::string> argv = {"curl", "-q", "-sS", "--globoff", "--connect-timeout", "15", "--max-time", "45",
                                      "-D", hdr_path, "-o", out_path, "-X", method};
     // Headers go through a file (-H @file): on the command line the bearer token would be readable by any process
     // that lists command lines.
@@ -205,6 +207,7 @@ HttpResponse http_request(const std::string& method, const std::string& url,
         return r;
     }
     if (r.status == 0) r.error = "no response from Nextendo";
+    if (r.status >= 300 && r.status < 400) r.error = "unexpected Nextendo API redirect";
     return r;
 }
 

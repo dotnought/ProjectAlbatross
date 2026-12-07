@@ -11,6 +11,7 @@
 
 #include "ldn_net.h"
 #include "nextendo.h"
+#include "nextendo_http.h"
 
 namespace nx {
 void log(const char* fmt, ...) {
@@ -43,6 +44,14 @@ static const char* kFriends = R"({"friends":[
   {"pid":1800000003,"username":"Gamma","nsa":"bad"}
 ]})";
 
+static void set_env(const char* name, const char* value) {
+#ifdef _WIN32
+    _putenv_s(name, value);
+#else
+    setenv(name, value, 1);
+#endif
+}
+
 static void serve(sock_t listener, std::atomic<bool>* stop) {
     while (!*stop) {
         if (!wait_socket(listener, false, 100)) continue;
@@ -58,7 +67,9 @@ static void serve(sock_t listener, std::atomic<bool>* stop) {
         const bool authed = req.find("Authorization: Bearer access-1") != std::string::npos;
         std::string body = "{}";
         int status = 404;
-        if (!authed) {
+        if (req.rfind("POST /redirect ", 0) == 0) {
+            status = 307;
+        } else if (!authed) {
             status = 401;
         } else if (req.rfind("GET /api/nex-token ", 0) == 0) {
             status = 200, body = kNexToken;
@@ -69,6 +80,7 @@ static void serve(sock_t listener, std::atomic<bool>* stop) {
         }
         std::string resp = "HTTP/1.1 " + std::to_string(status) + " X\r\nContent-Type: application/json\r\n" +
                            "Content-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
+        if (status == 307) resp.insert(resp.find("Content-Type"), "Location: /unexpected\r\n");
         send_all(c, resp.data(), resp.size());
         sock_close(c);
     }
@@ -88,11 +100,10 @@ int main() {
     std::thread server(serve, l, &stop);
 
     const std::string base = "http://127.0.0.1:" + std::to_string(ntohs(a.sin_port));
-#ifdef _WIN32
-    _putenv_s("NEXTENDO_API", base.c_str());
-#else
-    setenv("NEXTENDO_API", base.c_str(), 1);
-#endif
+    set_env("NEXTENDO_API", base.c_str());
+    set_env("NEXTENDO_CLIENT_ID", "");
+    CHECK(nextendo::client_id().empty());
+    nextendo::set_client_id_override("synthetic-client");
     const auto dir = std::filesystem::temp_directory_path() / "nx_nextendo_test";
     std::filesystem::create_directories(dir);
     nextendo::set_data_root(dir.string());
@@ -100,6 +111,9 @@ int main() {
     nextendo::set_game_version("3.0.3");
 
     CHECK(nextendo::api_base() == base);  // loopback override accepted
+
+    const auto redirect = nextendo::http_request("POST", base + "/redirect", {}, "fixture");
+    CHECK(redirect.status == 307 && redirect.error == "unexpected Nextendo API redirect");
 
     // RFC 7636 appendix B: the S256 challenge of its example verifier.
     CHECK(nextendo::pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") ==
@@ -166,13 +180,16 @@ int main() {
     sock_close(l);
     std::filesystem::remove_all(dir);
 
-    // An override to a foreign host is refused (it would receive the bearer token).
-#ifdef _WIN32
-    _putenv_s("NEXTENDO_API", "http://evil.example");
-#else
-    setenv("NEXTENDO_API", "http://evil.example", 1);
-#endif
-    CHECK(nextendo::api_base() == "https://nextendo.network");
+    for (const char* invalid : {"http://other.example", "http://127.0.0.1:bad",
+                                "https://name@nextendo.network", "http://nextendo.network",
+                                "https://nextendo.network:65536", "http://[::1]tail"}) {
+        set_env("NEXTENDO_API", invalid);
+        CHECK(nextendo::api_base() == "https://nextendo.network");
+    }
+    set_env("NEXTENDO_API", "https://test.nextendo.network/");
+    CHECK(nextendo::api_base() == "https://test.nextendo.network");
+    set_env("NEXTENDO_AUTH", "http://[::1]:8080/");
+    CHECK(nextendo::auth_base() == "http://[::1]:8080");
 
     std::printf(g_failures ? "nextendo_test: %d failure(s)\n" : "nextendo_test: ok\n", g_failures);
     return g_failures ? 1 : 0;
