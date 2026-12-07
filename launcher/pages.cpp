@@ -3807,27 +3807,27 @@ void page_online() {
             } else {
                 ImGui::TextWrapped("%s", tr("online.nextendo.desc"));
                 ImGui::TextWrapped("%s", tr("online.nextendo.requirements"));
-                std::string cid = g_game_ini.get("online.nextendo.client_id", "");
-                if (cid.empty()) cid = nx::nextendo::client_id();
-                if (cid.empty()) {
+                if (nx::nextendo::client_id().empty())
                     ImGui::TextWrapped("%s", tr("online.nextendo.need_client_id"));
-                    static char client_id_buf[128] = {};
-                    static bool loaded_cid = false;
-                    if (!loaded_cid) {
-                        loaded_cid = true;
-                        std::snprintf(client_id_buf, sizeof client_id_buf, "%s",
-                                      g_game_ini.get("online.nextendo.client_id").c_str());
-                    }
-                    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-                    if (ImGui::InputText("##nx_client", client_id_buf, sizeof client_id_buf)) {
-                        g_game_ini.set("online.nextendo.client_id", client_id_buf);
-                        nx::nextendo::set_client_id_override(client_id_buf);
-                        if (!g_game_ini.save()) toast(tr("launcher.settings.save_failed"));
-                    }
-                    nav_item();
+                static char client_id_buf[128] = {};
+                static std::string edited_root;
+                if (edited_root != g_build.data) {
+                    edited_root = g_build.data;
+                    std::snprintf(client_id_buf, sizeof client_id_buf, "%s",
+                                  g_game_ini.get("online.nextendo.client_id").c_str());
                 }
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                const bool submitted = ImGui::InputTextWithHint("##nx_client", "Nextendo OAuth client ID",
+                                                                 client_id_buf, sizeof client_id_buf,
+                                                                 ImGuiInputTextFlags_EnterReturnsTrue);
+                if (submitted || ImGui::IsItemDeactivatedAfterEdit()) {
+                    g_game_ini.set("online.nextendo.client_id", client_id_buf);
+                    nx::nextendo::set_client_id_override(client_id_buf);
+                    if (!g_game_ini.save()) toast(tr("launcher.settings.save_failed"));
+                }
+                nav_item();
                 const bool busy = nx::nextendo::sign_in_busy();
-                if (button(tr(busy ? "online.nextendo.signing_in" : "online.nextendo.sign_in"), kMint, !busy && !cid.empty()))
+                if (button(tr(busy ? "online.nextendo.signing_in" : "online.nextendo.sign_in"), kMint, !busy && !nx::nextendo::client_id().empty()))
                     nx::nextendo::sign_in_start();
                 if (!nx::nextendo::last_error().empty())
                     ImGui::TextWrapped("%s", nx::nextendo::last_error().c_str());
