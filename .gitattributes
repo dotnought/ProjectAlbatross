@@ -1,0 +1,2 @@
+# The preparation test hashes the Python sources byte for byte.
+/recomp/*.py text eol=lf

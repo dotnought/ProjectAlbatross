@@ -750,9 +750,13 @@ static int base(const fs::path& src, const fs::path& work, const fs::path& cli, 
     CHECK(text(rldata / "user" / "device_save" / "main.dat") == "island" && text(rldata / "config.ini").find("low") != std::string::npos);
     fs::create_directories(work / "rl empty");
     CHECK(sh(q(cli) + " --out " + q(work / "rl empty") + " --progress 2> " + q(said)) == 64);  // nothing prepared there
-    CHECK(text(said) == "This game isn't prepared yet: choose your own extracted copy (a folder with exefs and romfs).\n");
+    auto read_stderr = [&] {
+        std::ifstream in(said);  // in text mode so Windows CRLF is read as LF
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    CHECK(read_stderr() == "This game isn't prepared yet: choose your own extracted copy (a folder with exefs and romfs).\n");
     CHECK(sh(q(cli) + " --frobnicate 2> " + q(said)) == 64);  // the reason is the last line
-    CHECK(text(said).ends_with("\nacnh_prepare: unknown option --frobnicate\n"));
+    CHECK(read_stderr().ends_with("\nacnh_prepare: unknown option --frobnicate\n"));
     // Settings changed or saves put back before the game is prepared: taken, and left as they are. Anything else: no.
     for (int k = 0; k < 3; k++) {
         const fs::path early = work / ("rl early " + std::to_string(k)) / "game";
@@ -960,8 +964,10 @@ static int zig(const fs::path& src, const fs::path& work, const fs::path& tool, 
         return 1;
     }
     // a library of another platform built from another main: removed, its player would crash
-    write_text(out / "game" / "windows-x64" / "acnh_game.dll", "MZ");
-    write_text(out / "game" / "windows-x64" / "build.txt", "00000000000000000000000000000000\n");
+    const gl::Target* foreign = gl::find_target(target == "windows-x64" ? "linux-x64" : "windows-x64");
+    const fs::path foreign_dir = out / "game" / foreign->name;
+    write_text(foreign_dir / foreign->lib_name, "stale");
+    write_text(foreign_dir / "build.txt", "00000000000000000000000000000000\n");
 
     std::printf("prepare with zig for %s\n", target.c_str());
     prep::Options o = base_options(in, out, tool);
@@ -980,8 +986,8 @@ static int zig(const fs::path& src, const fs::path& work, const fs::path& tool, 
     CHECK(first_line(dir / "rev.txt") == (gl::library_x86_level(s(out), target) == 2 ? "5 x86-64-v2" : "5"));
     CHECK(gl::library_current(s(out), target, kId303) && !gl::library_current(s(out), target, kId207));
     CHECK(!fs::exists(out / "gen") && !fs::exists(out / ".import" / ("build-" + target)));
-    CHECK(!fs::exists(out / "game" / "windows-x64"));
-    CHECK(r.log.find("windows-x64: its library was built from another version") != std::string::npos);
+    CHECK(!fs::exists(foreign_dir));
+    CHECK(r.log.find(std::string(foreign->name) + ": its library was built from another version") != std::string::npos);
     check_folder(in, out, false, 0, {});
 #ifndef _WIN32
     if (target == gl::host_target()) {  // loaded as the player loads it (game_folder.cpp)

@@ -5,10 +5,13 @@
 package io.github.acnhrecomp;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 
 final class DriverFile {
@@ -23,7 +26,14 @@ final class DriverFile {
 
     static final Disk DISK = new Disk() {
         @Override public String[] list(File dir) { return dir.list(); }
-        @Override public boolean rename(File from, File to) { return from.renameTo(to); }
+        @Override public boolean rename(File from, File to) {
+            try {
+                Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        }
         @Override public boolean delete(File f) { return f.delete(); }
     };
 
