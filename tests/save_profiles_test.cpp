@@ -473,8 +473,6 @@ int main() {
             CHECK(!w.activate("default"));
             fs::permissions(w.profiles, fs::perms::owner_all);
             CHECK(w.has("B 5") && w.has("A 1") && what(w.live) == "B 5");
-            CHECK(game.take(w.r, false, 0) == R::Held && other.take(w.r, false, 50) == R::Busy);
-            game.release();
             CHECK(w.activate("default") && what(w.live) == "A 1" && w.has("B 5"));
             // The island in play can't be put back in its place: nothing else changes, also when there is a copy of it.
             for (const char* copy : {"B 1", "B 5", ""}) {

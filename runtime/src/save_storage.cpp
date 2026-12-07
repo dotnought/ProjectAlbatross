@@ -40,6 +40,11 @@ bool is_dir(const fs::path& p) {
     return fs::is_directory(p, ec);
 }
 
+bool is_file(const fs::path& p) {
+    std::error_code ec;
+    return fs::is_regular_file(p, ec);
+}
+
 // Structural validation only: the contents are interpreted by the game.
 bool has_save_data(const fs::path& p) {
     std::error_code ec;
