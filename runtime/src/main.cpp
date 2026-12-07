@@ -15,6 +15,7 @@
 #include "kernel.h"
 #include "platform.h"
 #include "save_lock.h"
+#include "save_profiles.h"
 #include "save_storage.h"
 #include "types/module.h"
 
@@ -156,14 +157,14 @@ static void nn_main(CPU& c) {
 #endif
     init_module(c, nx_module_main);
     game::after_init();
-    // Until the game ends: the launcher doesn't change islands meanwhile. One that is doing it now is waited for.
+    // The launcher and other players cannot modify this data root while the game runs.
     static SaveLock save_lock;
-    switch (save_lock.take(plat::data_root(), true, 30'000)) {
+    switch (save_lock.take(plat::data_root(), false, 30'000)) {
         case SaveLock::Result::Held: break;
         case SaveLock::Result::Busy:
-            log("save_lock: the launcher still uses the saves after 30 s");
-            plat::show_fatal("The Project Dodo launcher is still changing the island in play. Wait for it to finish, or "
-                             "close it, and start the game again. Nothing was changed.");
+            log("save_lock: the save data root is still in use after 30 s");
+            plat::show_fatal("Another game or launcher is using this island. Close the other instance or wait for the launcher to finish, "
+                             "then start the game again.");
             plat::exit_process(1);
         case SaveLock::Result::Failed:
             log("save_lock: %s", save_lock.error().c_str());
@@ -175,6 +176,10 @@ static void nn_main(CPU& c) {
     // Before the game makes an empty folder in its place, and starts a new island there.
     if (std::string why; !save_storage::recover(plat::data_root(), &why)) {
         plat::show_fatal(("The island in play isn't in its folder, so the game doesn't start.\n\n" + why).c_str());
+        plat::exit_process(1);
+    }
+    if (save_profiles::switch_pending(plat::data_root())) {
+        plat::show_fatal("An island switch was interrupted. Open the launcher and let it recover the island before starting the game.");
         plat::exit_process(1);
     }
     save_unlink::run_if_requested();  // "Fix Save Linked Account" restarted us: before the game opens the save

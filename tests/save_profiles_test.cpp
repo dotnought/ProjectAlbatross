@@ -389,6 +389,38 @@ int main() {
         CHECK(w.activate("default") && what(w.live) == "A 1" && what(w.copy("island-2")) == "B 5");
         CHECK(!fs::exists(w.copy("island-2").parent_path() / "device_save.size"));
     }
+    g_case = "empty required files are not an island";
+    for (const char* name : {"main.dat", "mainHeader.dat", "Villager0/personal.dat"}) {
+        World w;
+        w.two();
+        const fs::path from = w.root / "import";
+        save(from, "C", 1);
+        put(from / name, "");
+        CHECK(st::check_save(from) == st::Save::Partial);
+        CHECK(!sp::import_into_profile(w.r, "island-2", st::path_utf8(from), &w.err));
+        CHECK(what(w.live) == "B 5" && what(w.copy("island-2")) == "B 1" && w.kept() == 0);
+        put(w.copy("default") / name, "");
+        bool partial = false;
+        CHECK(!sp::activate_profile(w.r, "default", &w.err, {}, false, &partial));
+        CHECK(partial && w.active() == "island-2" && what(w.live) == "B 5" && w.kept() == 0);
+    }
+    g_case = "profile paths must match their listed names";
+    {
+        World w;
+        w.two();
+        CHECK(!sp::delete_profile(w.r, "ISLAND-2", &w.err));
+        CHECK(w.active() == "island-2" && what(w.live) == "B 5" && what(w.copy("island-2")) == "B 1");
+        std::error_code ec;
+        const fs::path outside = w.root / "outside";
+        save(outside / "device_save", "C", 1);
+        fs::create_directory_symlink(outside, w.profiles / "linked", ec);
+        if (!ec) {
+            CHECK(!w.activate("linked"));
+            CHECK(!sp::import_into_profile(w.r, "linked", st::path_utf8(w.copy("default")), &w.err));
+            CHECK(!sp::delete_profile(w.r, "linked", &w.err));
+            CHECK(what(outside / "device_save") == "C 1");
+        }
+    }
     g_case = "other programs";
     {
         World w;
@@ -408,6 +440,8 @@ int main() {
             CHECK(!w.activate("default"));
             other.release();
             CHECK(game.take(w.r, false, 0) == R::Held && other.take(w.r, true, 50) == R::Busy);  // the launcher's
+            game.release();
+            CHECK(game.take(w.r, false, 0) == R::Held && other.take(w.r, false, 50) == R::Busy);
             game.release();
             CHECK(w.activate("default") && what(w.live) == "A 1" && what(w.copy("island-2")) == "B 5");
         } else {
@@ -439,6 +473,8 @@ int main() {
             CHECK(!w.activate("default"));
             fs::permissions(w.profiles, fs::perms::owner_all);
             CHECK(w.has("B 5") && w.has("A 1") && what(w.live) == "B 5");
+            CHECK(game.take(w.r, false, 0) == R::Held && other.take(w.r, false, 50) == R::Busy);
+            game.release();
             CHECK(w.activate("default") && what(w.live) == "A 1" && w.has("B 5"));
             // The island in play can't be put back in its place: nothing else changes, also when there is a copy of it.
             for (const char* copy : {"B 1", "B 5", ""}) {

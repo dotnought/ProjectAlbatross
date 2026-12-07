@@ -65,13 +65,20 @@ bool profile_ids(const std::string& data_root, std::vector<std::string>& ids) {
     fs::directory_iterator it(profiles_root(data_root), ec), end;
     for (; !ec && it != end; it.increment(ec)) {
         std::error_code e2;
-        const fs::file_status st = fs::status(it->path(), e2);
-        if (st.type() == fs::file_type::not_found) continue;  // a link to nothing
+        const fs::file_status st = fs::symlink_status(it->path(), e2);
+        if (st.type() == fs::file_type::not_found) continue;
         if (e2) return false;
         if (const std::string id = path_utf8(it->path().filename()); fs::is_directory(st) && valid_id(id)) ids.push_back(id);
     }
     std::sort(ids.begin(), ids.end());
     return !ec;
+}
+
+bool find_profile(const std::string& data_root, const std::string& id, std::string* error) {
+    std::vector<std::string> ids;
+    if (!profile_ids(data_root, ids)) return set_err(error, "cannot read the profiles"), false;
+    if (!std::binary_search(ids.begin(), ids.end(), id)) return set_err(error, "profile not found: " + id), false;
+    return true;
 }
 
 enum class Name { Ok, Missing, Bad, Failed };
@@ -86,13 +93,10 @@ Name read_name(const std::string& data_root, const char* file, std::string& id) 
         case IniRead::Ok: break;
     }
     id = text.substr(0, text.find_first_of("\r\n"));
-    id.erase(0, id.find_first_not_of(" \t"));
-    id.erase(id.find_last_not_of(" \t") + 1);
     if (valid_id(id)) {
-        std::error_code ec;
-        const fs::file_status st = fs::status(profile_dir(data_root, id), ec);
-        if (fs::is_directory(st)) return Name::Ok;
-        if (ec && st.type() != fs::file_type::not_found) return Name::Failed;
+        std::vector<std::string> ids;
+        if (!profile_ids(data_root, ids)) return Name::Failed;
+        if (std::binary_search(ids.begin(), ids.end(), id)) return Name::Ok;
     }
     id.clear();
     return Name::Bad;
@@ -102,6 +106,8 @@ Name read_name(const std::string& data_root, const char* file, std::string& id) 
 bool write_name(const std::string& data_root, const char* file, const std::string& id, std::string* error) {
     const fs::path to = profiles_root(data_root) / file, tmp = profiles_root(data_root) / (std::string(file) + ".tmp");
     std::error_code ec;
+    fs::remove(tmp, ec);  // an interrupted write may have left this name behind
+    if (ec) return set_err(error, "cannot clear " + path_utf8(tmp) + ": " + ec.message()), false;
     {
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
         out << id << '\n';
@@ -264,8 +270,7 @@ bool begin(const std::string& data_root, SaveLock& lock, std::string& active, st
 bool activate(const std::string& data_root, const std::string& prev, const std::string& id, std::string* error,
               const BackupHook& backup, bool start_empty, bool* partial) {
     const fs::path target = profile_dir(data_root, id), save = copy_of(data_root, id);
-    std::error_code ec;
-    if (!fs::is_directory(target, ec)) return set_err(error, "profile not found: " + id), false;
+    if (!find_profile(data_root, id, error)) return false;
     if (prev == id) return true;
     const Save what = check_save(save);
     if (what == Save::Unknown) return set_err(error, "cannot read " + path_utf8(save) + ": nothing was changed"), false;
@@ -390,7 +395,7 @@ bool delete_profile(const std::string& data_root, const std::string& id, std::st
     if (ids.size() <= 1) return set_err(error, "cannot delete the only save profile"), false;
     const fs::path target = profile_dir(data_root, id);
     std::error_code ec;
-    if (!fs::is_directory(target, ec)) return set_err(error, "profile not found: " + id), false;
+    if (!std::binary_search(ids.begin(), ids.end(), id)) return set_err(error, "profile not found: " + id), false;
 
     if (id == active) {  // another one is played from now on: one that can be
         std::string next;
@@ -406,9 +411,9 @@ bool delete_profile(const std::string& data_root, const std::string& id, std::st
     const fs::path gone = deleted_dir(data_root);
     remove_all_quiet(gone);
     fs::rename(target, gone, ec);
-    if (ec && ec != std::errc::cross_device_link)
+    if (ec)
         return set_err(error, "cannot delete " + path_utf8(target) + ": " + ec.message()), false;
-    const fs::path rest = ec ? target : gone;
+    const fs::path& rest = gone;
     remove_all_quiet(rest);
     if (fs::status(rest, ec).type() != fs::file_type::not_found)
         return set_err(error, "cannot delete all of " + path_utf8(rest)), false;
@@ -425,10 +430,11 @@ bool import_into_profile(const std::string& data_root, const std::string& id, co
 
     const fs::path target = profile_dir(data_root, id);
     std::error_code ec;
-    if (!fs::is_directory(target, ec)) return set_err(error, "profile not found: " + id), false;
+    if (!find_profile(data_root, id, error)) return false;
 
     fs::path root;
-    if (!find_acnh_save_root(u8_path(from), &root, error)) return false;
+    if (!find_acnh_save_root(u8_path(from), &root, error) || check_save(root) != Save::Whole)
+        return set_err(error, "no complete, readable save was found in " + from), false;
     if (id == active) {
         if (fs::equivalent(root, device_dir(data_root), ec)) return set_err(error, "this is the current save"), false;
         // The island in play is newer than its profile's copy: it goes there first, then to user/replaced/.
