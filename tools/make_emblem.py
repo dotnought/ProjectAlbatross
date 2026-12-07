@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
-"""The Project Dodo emblem, drawn from the numbers below, and every icon made of it.
+"""Generate the Albatross artwork and platform icons from the vector paths below.
 
-A dodo on a dark green tile, an original drawing from what the real bird looked like: a round body, a big hooked beak, a
-tiny wing, curly tail feathers and strong legs. No other picture is behind it. The menus draw the same shapes
-(theme_emblem, runtime/src/ui/theme.cpp), from runtime/src/ui/emblem.inc, which this writes.
-
-Writes assets/acnhrecomp.png (Linux, Discord Rich Presence), .ico (Windows, assets/acnhrecomp.rc), .icns (macOS,
-ACNHRecomp.app), assets/logo.svg and logo-dark.svg (README.md), runtime/src/app_icon_rgba.inc (the windows' icon,
-app_icon.cpp), runtime/src/ui/emblem.inc and android/res/mipmap-*/ic_launcher*.png.
-The logo's name (tools/emblem_name.txt) is Noto Sans Bold (SIL Open Font License 1.1), as outlines at 170 px: "Project"
-from (500, 225) on the first line, "Dodo" from (500, 405) on the second. Other words need another viewBox in logo().
-Needs Pillow."""
+The same drawing feeds the UI emblem, window icon, documentation, and packaged icons.
+Run with Python and Pillow.
+"""
 import io
 import os
 import re
@@ -18,31 +11,24 @@ import struct
 
 from PIL import Image, ImageDraw
 
-TILE, CORAL, DEEP = (20, 69, 61), (255, 122, 92), (217, 87, 59)
-CREAM, SHADE, RUST = (255, 243, 220), (235, 207, 159), (201, 74, 46)
-# Back to front, on a 1024 px tile before FIT. fill: a closed path; line: a path this wide, with round ends; dot: a
-# circle, as centre and radius.
+TILE = (17, 48, 62)
+IVORY = (249, 244, 225)
+SHADOW = (185, 208, 208)
+GOLD = (238, 177, 100)
+# An albatross banking above the viewer. Broad wings, swept tips, and a short tail.
 SHAPES = (
-    ('line', CORAL, 'M410 770L410 880', 38),
-    ('line', CORAL, 'M372 884L480 884', 38),
-    ('line', CORAL, 'M590 770L590 880', 38),
-    ('line', CORAL, 'M552 884L660 884', 38),
-    ('fill', SHADE, 'M330 640C210 650 140 590 150 512C156 462 214 446 236 486C246 506 232 526 216 522'
-                    'C226 566 280 570 340 560Z', 0),
-    ('fill', SHADE, 'M300 560C226 520 206 430 252 376C286 338 344 358 340 402C337 424 316 432 304 420'
-                    'C282 450 300 490 350 520Z', 0),
-    ('fill', CREAM, 'M262 590C270 470 380 420 480 432C545 440 562 400 552 330C540 235 600 160 690 168'
-                    'C762 174 800 230 786 300C774 358 722 372 716 438C712 500 752 540 746 630'
-                    'C738 750 630 806 500 806C350 806 254 720 262 590Z', 0),
-    ('fill', SHADE, 'M392 566C466 520 588 536 622 604C632 634 606 654 576 646C576 678 540 696 510 680'
-                    'C500 708 462 712 440 688C404 660 388 616 392 566Z', 0),
-    ('fill', CORAL, 'M706 218C792 190 888 226 902 318C908 362 892 398 866 412C868 372 846 350 806 350'
-                    'C764 352 728 344 712 316C700 290 698 246 706 218Z', 0),
-    ('line', DEEP, 'M724 302C772 312 820 298 858 316', 13),
-    ('dot', TILE, 'M640 262', 27),
-    ('dot', CREAM, 'M649 253', 9),
+    ('fill', IVORY, 'M90 337C232 340 338 401 477 490C506 457 538 428 579 426'
+                    'C607 425 620 440 633 456C735 385 818 323 939 308'
+                    'C855 385 766 476 633 550C603 594 577 624 548 645'
+                    'L519 727L485 741L491 680L437 708L453 624'
+                    'C350 582 276 473 90 337Z', 0),
+    ('fill', SHADOW, 'M90 337C252 380 351 456 473 559L453 624'
+                     'C350 582 276 473 90 337Z', 0),
+    ('fill', SHADOW, 'M633 550C766 476 855 385 939 308'
+                     'C843 435 763 504 633 550Z', 0),
+    ('fill', GOLD, 'M593 455L651 468L605 492L584 475Z', 0),
 )
-FIT = 1.04, 525, 535  # scale, and the point that goes to the tile's centre
+FIT = 0.99, 512, 514
 
 
 def points(path, steps):
@@ -105,15 +91,19 @@ def svg_shapes():
     return f'<g transform="translate(512 512) scale({k}) translate({-cx} {-cy})">{"".join(out)}</g>'
 
 
-def logo(project, dodo):
-    """The tile and the name, in these colours."""
-    with open('tools/emblem_name.txt') as f:
-        names = f.read().split('\n')
-    words = ''.join('<path fill="#%02X%02X%02X" d="%s"/>' % (*c, d) for c, d in ((project, names[0]), (dodo, names[1])))
-    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1143 480" role="img" aria-label="Project Dodo">'
-            '<title>Project Dodo</title><g transform="translate(40 40) scale(.39)">'
-            '<rect width="1024" height="1024" rx="228" fill="#%02X%02X%02X"/>' % TILE + svg_shapes() + '</g>' + words +
-            '</svg>\n')
+def logo(text, accent):
+    """Transparent lockup with a light or dark theme wordmark."""
+    ink, label = ('#%02X%02X%02X' % color for color in (text, accent))
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 256" role="img"'
+            ' aria-labelledby="title"><title id="title">Project Albatross</title>'
+            '<g transform="translate(20 24) scale(.203125)">'
+            '<rect width="1024" height="1024" rx="224" fill="#%02X%02X%02X"/>' % TILE
+            + svg_shapes() + '</g>'
+            '<g font-family="system-ui, DejaVu Sans, sans-serif">'
+            f'<text x="265" y="76" fill="{label}" font-size="30" font-weight="650" letter-spacing="6">PROJECT</text>'
+            f'<text x="261" y="158" fill="{ink}" font-size="93" font-weight="750" letter-spacing="-2">Albatross</text>'
+            f'<text x="266" y="208" fill="{ink}" font-size="27">New Horizons. Smoother skies.</text>'
+            '</g></svg>\n')
 
 
 def emblem_inc():
@@ -125,7 +115,7 @@ def emblem_inc():
             p.reverse()  # clockwise on the screen, for ImGui's smooth edges
         w = width * FIT[0] * 14 / 1024
         shapes.append("    {'%s', IM_COL32(%d, %d, %d, 255), %.4ff, %d, %d},  // %s\n" %
-                      (kind[0], *color, w, len(pts), len(p), path[:12]))
+                      (kind[0], *color, w, len(pts), len(p), path[:12].rstrip()))
         pts += p
     text = ('// The emblem (tools/make_emblem.py), on a grid of 16 units: f: a filled shape; l: a line this wide, with\n'
             '// round ends; d: a circle of this radius.\n'
@@ -190,7 +180,7 @@ def main():
     draw(256).save('assets/acnhrecomp.ico', sizes=[(s, s) for s in sizes], append_images=[draw(s) for s in sizes[:-1]])
     with open('assets/acnhrecomp.icns', 'wb') as f:
         f.write(icns())
-    for name, colors in (('logo', (TILE, RUST)), ('logo-dark', (CREAM, CORAL))):
+    for name, colors in (('logo', (TILE, (47, 100, 110))), ('logo-dark', (IVORY, (149, 206, 211)))):
         with open(f'assets/{name}.svg', 'w') as f:
             f.write(logo(*colors))
     with open('runtime/src/ui/emblem.inc', 'w') as f:

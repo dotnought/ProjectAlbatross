@@ -274,8 +274,7 @@ std::string activity_json(const Settings& s, int64_t start) {
 }
 
 // The project's emblem, which Discord fetches. At a commit: what the link shows doesn't change by itself.
-constexpr const char* kEmblem =
-    "https://raw.githubusercontent.com/Nycolazs/ProjectDodo/3ce6df04654b5ab2953f5d8773523cae9a178e23/assets/acnhrecomp.png";
+
 
 void presence_thread(Settings s) {
     const int64_t start = std::chrono::duration_cast<std::chrono::seconds>(
@@ -359,10 +358,10 @@ void discord_presence_start() {
     return;  // no Discord desktop app to talk to: the thread would retry its pipe forever (the toggle is hidden too)
 #endif
     Settings s;
-    s.client_id = config_get("discord.client_id", "1570205908682936351");  // the ACNHRecomp Discord application
+    s.client_id = config_get("discord.client_id");
     if (s.client_id.empty()) return;
     s.island = config_get("discord.island");  // else the save's landname.dat (island_name)
-    s.large_image = config_get("discord.large_image", kEmblem);
+    s.large_image = config_get("discord.large_image", "albatross");
     std::string hemi = config_get("discord.hemisphere", "north");
     s.south = hemi == "south" || hemi == "sud";
     g_place_trace = config_get_bool("discord.trace", false);

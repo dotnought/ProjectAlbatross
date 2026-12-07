@@ -34,17 +34,18 @@ static std::string read(const fs::path& p) {
 
 static void windows_links() {
     const std::wstring exe = L"C:\\Games\\ACNHRecomp\\ACNHRecomp Launcher.exe";
-    CHECK(is_our_shortcut({true, exe, L"", L"ACNHRecomp"}));
-    CHECK(is_our_shortcut({true, exe, L"", L"Project Dodo"}));
-    CHECK(is_our_shortcut({true, L"D:\\old place\\ACNHRecomp Launcher.exe", L"", L"ACNHRecomp"}));  // moved since
-    CHECK(is_our_shortcut({true, L"c:\\games\\acnhrecomp launcher.EXE", L"", L"Project Dodo"}));
+    CHECK(!is_our_shortcut({true, exe, L"", L"ACNHRecomp"}));
+    CHECK(!is_our_shortcut({true, exe, L"", L"Project Dodo"}));
+    CHECK(is_our_shortcut({true, exe, L"", L"Project Albatross"}));
+    CHECK(is_our_shortcut({true, L"D:\\old place\\ACNHRecomp Launcher.exe", L"", L"Project Albatross"}));  // moved since
+    CHECK(is_our_shortcut({true, L"c:\\games\\acnhrecomp launcher.EXE", L"", L"Project Albatross"}));
     // the player's own
     CHECK(!is_our_shortcut({true, exe, L"", L""}));
     CHECK(!is_our_shortcut({true, exe, L"", L"My island"}));
     CHECK(!is_our_shortcut({true, exe, L"", L"ACNHRecomp "}));
     CHECK(!is_our_shortcut({true, exe, L"", L"project dodo"}));
     CHECK(!is_our_shortcut({true, exe, L"--mine", L"ACNHRecomp"}));
-    CHECK(!is_our_shortcut({true, exe, L" ", L"Project Dodo"}));
+    CHECK(!is_our_shortcut({true, exe, L" ", L"Project Albatross"}));
     CHECK(!is_our_shortcut({true, L"C:\\Games\\ACNH", L"", L"ACNHRecomp"}));
     CHECK(!is_our_shortcut({true, L"C:\\Games\\acnh.exe", L"", L"ACNHRecomp"}));
     CHECK(!is_our_shortcut({true, L"C:\\Games\\My ACNHRecomp Launcher.exe", L"", L"ACNHRecomp"}));
@@ -56,12 +57,10 @@ static void windows_links() {
 }
 
 static void desktop_entries() {
-    const std::string now = desktop_entry("Project Dodo", "/opt/dodo/"), old = desktop_entry("ACNHRecomp", "/home/a b/x/");
-    CHECK(is_our_desktop_entry(now) && is_our_desktop_entry(old));
-    // 0.11.0's, as it wrote it
-    CHECK(old == "[Desktop Entry]\nType=Application\nName=ACNHRecomp\nComment=Animal Crossing: New Horizons, recompiled\n"
-                 "Exec=\"/home/a b/x/ACNHRecomp Launcher\"\nPath=/home/a b/x/\nIcon=io.github.acnhrecomp\nTerminal=false\n"
-                 "Categories=Game;\nStartupWMClass=io.github.acnhrecomp\n");
+    const std::string now = desktop_entry("Project Albatross", "/opt/dodo/"), old = desktop_entry("ACNHRecomp", "/home/a b/x/");
+    CHECK(is_our_desktop_entry(now) && !is_our_desktop_entry(old));
+    CHECK(now.find("Icon=" NX_DESKTOP_ID "\n") != std::string::npos);
+    CHECK(now.find("StartupWMClass=" NX_DESKTOP_ID "\n") != std::string::npos);
     auto with = [&](const std::string& a, const std::string& b) {
         std::string s = now;
         return s.replace(s.find(a), a.size(), b);
@@ -70,7 +69,7 @@ static void desktop_entries() {
     CHECK(!is_our_desktop_entry("[Desktop Entry]\nName=ACNHRecomp\nPath="));
     CHECK(!is_our_desktop_entry(with("Exec=", "Exec=env MANGOHUD=1 ")));
     CHECK(!is_our_desktop_entry(with("Launcher\"", "Launcher\" --mine")));
-    CHECK(!is_our_desktop_entry(with("Name=Project Dodo", "Name=My island")));
+    CHECK(!is_our_desktop_entry(with("Name=Project Albatross", "Name=My island")));
     CHECK(!is_our_desktop_entry(with("Exec=\"/opt/dodo/", "Exec=\"/elsewhere/")));
     CHECK(!is_our_desktop_entry(now + "Hidden=true\n"));
 }
@@ -105,7 +104,7 @@ static void no_access(const fs::path& dir) {
         if (holds) write(shut / "now", "the player's");
         fs::permissions(shut, fs::perms::none);
         CHECK(place_shortcut(shut / "now", shut / "old", ours, make) == Placed::Failed);
-        CHECK(place_alias(shut, "/Applications/ACNHRecomp.app", dir) == Placed::Failed);
+        CHECK(place_alias(shut, "/Applications/Project Albatross.app", dir) == Placed::Failed);
         fs::permissions(shut, fs::perms::owner_all);
         CHECK(fs::exists(shut / "now") == holds && (!holds || read(shut / "now") == "the player's"));
     }
@@ -118,8 +117,8 @@ static void no_access(const fs::path& dir) {
 
 #ifndef _WIN32  // symlinks need a privilege there, and only Macs have the alias
 static void mac_aliases(const fs::path& home) {
-    const fs::path desk = home / "Desktop", now = desk / "Project Dodo", old = desk / "ACNHRecomp";
-    const fs::path app = "/Applications/ACNHRecomp.app", own = home / "Applications" / "ACNHRecomp.app";
+    const fs::path desk = home / "Desktop", now = desk / "Project Albatross", old = desk / "ACNHRecomp";
+    const fs::path app = "/Applications/Project Albatross.app", own = home / "Applications" / "Project Albatross.app";
     auto clear = [&] { fs::remove_all(desk), fs::create_directories(desk); };
     fs::create_directories(home / "Games" / "ACNH");
     fs::create_directories(home / "code" / "ProjectDodo");
@@ -128,7 +127,7 @@ static void mac_aliases(const fs::path& home) {
     CHECK(place_alias(desk, app, home) == Placed::Made && fs::read_symlink(now) == app);
     for (const fs::path& was : {app, own}) {
         clear(), fs::create_symlink(was, old);
-        CHECK(place_alias(desk, own, home) == Placed::Made && fs::read_symlink(now) == own && !fs::is_symlink(old));
+        CHECK(place_alias(desk, own, home) == Placed::Made && fs::read_symlink(now) == own && fs::read_symlink(old) == was);
     }
     CHECK(place_alias(desk, app, home) == Placed::Made && fs::read_symlink(now) == app);
     // the player's link under the old name
@@ -143,8 +142,8 @@ static void mac_aliases(const fs::path& home) {
     clear(), write(now, "notes"), write(old, "more notes");
     CHECK(place_alias(desk, app, home) == Placed::Taken && read(now) == "notes" && read(old) == "more notes");
     // almost ours: another user's copy, into the app, a relative link
-    for (const char* to : {"/Users/other/Applications/ACNHRecomp.app", "/Applications/ACNHRecomp.app/Contents",
-                           "/Applications/ACNHRecomp.app/", "../Applications/ACNHRecomp.app"}) {
+    for (const char* to : {"/Users/other/Applications/Project Albatross.app", "/Applications/Project Albatross.app/Contents",
+                           "/Applications/Project Albatross.app/", "../Applications/Project Albatross.app"}) {
         clear(), fs::create_symlink(to, now);
         CHECK(place_alias(desk, app, home) == Placed::Taken && fs::read_symlink(now) == fs::path(to));
     }
@@ -158,7 +157,7 @@ static void mac_aliases(const fs::path& home) {
 static void publishing(const fs::path& dir) {
     fs::create_directories(dir);
     const fs::path to = dir / "app.desktop";
-    const std::string now = desktop_entry("Project Dodo", "/opt/dodo/"), old = desktop_entry("ACNHRecomp", "/opt/old/");
+    const std::string now = desktop_entry("Project Albatross", "/opt/dodo/"), old = desktop_entry("Project Albatross", "/opt/old/");
     auto ours = [](const fs::path& p) { return fs::is_regular_file(fs::symlink_status(p)) && is_our_desktop_entry(read(p)); };
     auto make = [&](const fs::path& p) { return publish_file(p, now, ours); };
     auto files = [&] { return std::distance(fs::directory_iterator(dir), fs::directory_iterator()); };

@@ -68,7 +68,7 @@ const ImU32 kMint = rgb(78, 195, 179), kLagoonDeep = rgb(46, 156, 144);         
 const ImU32 kYellow = rgb(246, 211, 74), kSunDeep = rgb(217, 174, 34);                // sun
 const ImU32 kOrange = rgb(240, 164, 58), kRed = rgb(236, 122, 107), kBlue = rgb(92, 172, 222);
 // The project's Discord: help, news
-const char* const kDiscordUrl = "https://discord.gg/VJW9Dtdu7a";
+const char* const kProjectIssues = "https://github.com/dotnought/ProjectAlbatross/issues";
 const ImU32 kPurple = rgb(166, 138, 214), kBrown = rgb(176, 140, 100), kGrey = rgb(218, 204, 168);
 const ImU32 kWhite = rgb(255, 255, 255);
 
@@ -1181,7 +1181,7 @@ void page_welcome_play() {
     }
     ImGui::Dummy(ImVec2(0, S(6)));
     text_small(tr("launcher.welcome.extract"));
-    if (button(tr("launcher.help.discord"), kBlue)) SDL_OpenURL(kDiscordUrl);
+    if (button("GitHub Issues", kBlue)) SDL_OpenURL(kProjectIssues);
     if (g_portrait) {  // in landscape the footer says it
         ImGui::Dummy(ImVec2(0, S(4)));
         text_small(tr("launcher.welcome.legal"));
@@ -1539,7 +1539,7 @@ void page_files() {
             g_prep_back = Page::Files, prep_open({g_game.path}, "", true);
         ImGui::SameLine();
     }
-    if (button(tr("launcher.help.discord"), kBlue)) SDL_OpenURL(kDiscordUrl);
+    if (button("GitHub Issues", kBlue)) SDL_OpenURL(kProjectIssues);
 }
 
 void footer_files() {
@@ -1952,7 +1952,7 @@ void prep_pick(int slot, const std::string& path) {
     settings().save();
     if (slot == kSlotPrepOut) {
         // A folder holding other things (Documents, a games folder): the game folder goes inside it.
-        g_prep.out = dir_has_other_things(path) ? path_join(path, "ACNHRecomp Game") : path;
+        g_prep.out = dir_has_other_things(path) ? path_join(path, "Project Albatross Game") : path;
         g_prep.in_place = false;
         return;
     }
@@ -3795,7 +3795,7 @@ void page_online() {
             ImGui::TextWrapped("%s", tr("online.nextendo.need_303"));
         } else {
             auto acc = nx::nextendo::account();
-            if (acc.signed_in) {
+            if (nx::nextendo::signed_in()) {
                 ImGui::TextUnformatted(trf("online.nextendo.signed_in", acc.username).c_str());
                 if (!acc.friend_code.empty())
                     ImGui::TextUnformatted(trf("online.nextendo.friend_code", acc.friend_code).c_str());
@@ -3827,7 +3827,7 @@ void page_online() {
                     nav_item();
                 }
                 const bool busy = nx::nextendo::sign_in_busy();
-                if (button(tr(busy ? "online.nextendo.signing_in" : "online.nextendo.sign_in"), kMint, !busy))
+                if (button(tr(busy ? "online.nextendo.signing_in" : "online.nextendo.sign_in"), kMint, !busy && !cid.empty()))
                     nx::nextendo::sign_in_start();
                 if (!nx::nextendo::last_error().empty())
                     ImGui::TextWrapped("%s", nx::nextendo::last_error().c_str());

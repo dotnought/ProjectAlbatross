@@ -24,7 +24,6 @@ add_executable(acnhrecomp_launcher WIN32
     runtime/src/nextendo_http.cpp
     launcher/save_log_stub.cpp
     runtime/src/ui/theme.cpp runtime/src/ui/i18n.cpp runtime/src/ui/ui_cjk_font.cpp runtime/src/app_icon.cpp
-    $<$<PLATFORM_ID:Windows>:${CMAKE_SOURCE_DIR}/assets/acnhrecomp.rc>
     $<$<PLATFORM_ID:Windows>:${CMAKE_SOURCE_DIR}/assets/acnhrecomp.manifest>
     ${NX_LAUNCHER_IMGUI}/imgui.cpp ${NX_LAUNCHER_IMGUI}/imgui_draw.cpp ${NX_LAUNCHER_IMGUI}/imgui_tables.cpp
     ${NX_LAUNCHER_IMGUI}/imgui_widgets.cpp ${NX_LAUNCHER_IMGUI}/backends/imgui_impl_sdl3.cpp
@@ -55,6 +54,7 @@ foreach(t acnhrecomp_launcher nx_save_storage nx_mod_manager)
 endforeach()
 target_link_libraries(acnhrecomp_launcher PRIVATE SDL3::SDL3 Threads::Threads nx_save_storage nx_mod_manager)
 if(WIN32)
+    nx_add_windows_rc(acnhrecomp_launcher assets/acnhrecomp.rc)
     target_link_libraries(acnhrecomp_launcher PRIVATE ole32 shell32 uuid ws2_32 bcrypt)  # desktop + Nextendo PKCE
 endif()
 # A release build (.github/workflows/build.yml) names its version: git describe would give the previous tag when the

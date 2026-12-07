@@ -1,6 +1,4 @@
-// Which shortcuts "Add to desktop" (desktop.cpp) may replace or remove: only those the launcher made itself, under its
-// name today (Project Dodo) or the one it had until 0.11.0 (ACNHRecomp), told by what they hold and never by their
-// file name. Anything else under those names is the player's: it stays, and the launcher says so.
+// Ownership checks for shortcuts created by the Albatross launcher.
 #pragma once
 
 #include <filesystem>
@@ -31,7 +29,7 @@ struct ShortcutInfo {
 // with no arguments.
 inline bool is_our_shortcut(const ShortcutInfo& s) {
     if (!s.read || !s.arguments.empty()) return false;
-    if (s.description != L"" NX_PRODUCT_NAME && s.description != L"ACNHRecomp") return false;
+    if (s.description != L"" NX_PRODUCT_NAME) return false;
     const std::wstring file = s.target.substr(s.target.find_last_of(L"\\/") + 1), exe = L"acnhrecomp launcher.exe";
     if (file.size() != exe.size()) return false;
     for (size_t k = 0; k < exe.size(); k++)  // Windows names: the case does not matter
@@ -43,16 +41,16 @@ inline bool is_our_shortcut(const ShortcutInfo& s) {
 inline bool is_our_alias(const std::filesystem::path& alias, const std::filesystem::path& home) {
     std::error_code ec;
     const std::filesystem::path to = std::filesystem::read_symlink(alias, ec);  // an error for anything but a symlink
-    return !ec && (to.native() == std::filesystem::path("/Applications/ACNHRecomp.app").native() ||
-                   (!home.empty() && to.native() == (home / "Applications" / "ACNHRecomp.app").native()));
+    return !ec && (to.native() == std::filesystem::path("/Applications/Project Albatross.app").native() ||
+                   (!home.empty() && to.native() == (home / "Applications" / "Project Albatross.app").native()));
 }
 
 // The Linux .desktop file for the launcher in `dir` (its folder, ending in '/').
 inline std::string desktop_entry(std::string_view name, const std::string& dir) {
     return "[Desktop Entry]\nType=Application\nName=" + std::string(name) +
            "\nComment=Animal Crossing: New Horizons, recompiled\n"
-           "Exec=\"" + dir + "ACNHRecomp Launcher\"\nPath=" + dir + "\nIcon=io.github.acnhrecomp\nTerminal=false\n"
-           "Categories=Game;\nStartupWMClass=io.github.acnhrecomp\n";
+           "Exec=\"" + dir + "ACNHRecomp Launcher\"\nPath=" + dir + "\nIcon=" NX_DESKTOP_ID "\nTerminal=false\n"
+           "Categories=Game;\nStartupWMClass=" NX_DESKTOP_ID "\n";
 }
 
 // Whether a .desktop file's text is one of those, whole, for whichever folder: one the player changed (an option or
@@ -62,7 +60,7 @@ inline bool is_our_desktop_entry(const std::string& text) {
     const size_t at = text.find(key), end = at == std::string::npos ? at : text.find('\n', at + key.size());
     if (end == std::string::npos) return false;
     const std::string dir = text.substr(at + key.size(), end - at - key.size());
-    return text == desktop_entry(NX_PRODUCT_NAME, dir) || text == desktop_entry("ACNHRecomp", dir);
+    return text == desktop_entry(NX_PRODUCT_NAME, dir);
 }
 
 // Taken: something is there that cannot be told to be the launcher's (another's, changed, or not readable); it stays.
@@ -87,7 +85,7 @@ Placed place_shortcut(const std::filesystem::path& now, const std::filesystem::p
 inline Placed place_alias(const std::filesystem::path& desktop, const std::filesystem::path& installed,
                           const std::filesystem::path& home) {
     return place_shortcut(
-        desktop / NX_PRODUCT_NAME, desktop / "ACNHRecomp",
+        desktop / NX_PRODUCT_NAME, {},
         [&](const std::filesystem::path& p) { return is_our_alias(p, home); },
         [&](const std::filesystem::path& p) {
             std::error_code ec;
