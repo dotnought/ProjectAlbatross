@@ -88,6 +88,8 @@ cd "$(dirname "$0")" || exit 1
 exec "./ACNHRecomp Launcher" "$@"
 EOF
 chmod +x "$R/Start Albatross.sh"
+# The pt-BR translation and the SpeedFix files, which the player copies into the game folder (mod_fetch.cpp).
+tools/bundle_mods.sh "$R"
 cp recomplauncher.json "$R/recomplauncher.json"  # RecompLauncher sets the game up and starts it (README.md)
 tools/release_readme.sh "$R" linux "$VER" "$BUILD"
 # A tarball keeps the executables executable.

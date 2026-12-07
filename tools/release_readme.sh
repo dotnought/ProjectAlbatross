@@ -73,8 +73,9 @@ your saves (the "user" folder inside your game folder) before playing.
 4. Keep it handy
    $KEEP
 
-Optional mods, including Brazilian Portuguese and the RomFS files used by SpeedFix, belong in your own game
-folder. Import compatible packs you obtained separately through Mods. See the 60 FPS notes before enabling SpeedFix.
+Brazilian Portuguese and 60 FPS: the first start downloads the pt-BR fan translation and the files of the 60 FPS
+SpeedFix into your game folder (a few seconds, checked before use). Portuguese is then in the game's languages,
+and the game runs at 60 FPS at its normal speed. Without internet it starts normally and tries again the next day.
 
 New versions: the launcher looks for one when it opens and says so on its home page, with a button to download
 it (Settings: "Look for new versions" turns it off). The version in use is in the launcher's Settings and in the

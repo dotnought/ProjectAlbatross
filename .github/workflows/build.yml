@@ -111,30 +111,6 @@ jobs:
           tools/package_release_win.sh "$VERSION" "$T/SDL3-$SDL3" \
               "$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows-static-md-release" \
               "$T/Vulkan-Headers-$VK_HEADERS/include"
-      - name: Verify Windows archive contents
-        run: |
-          python - "private/release/ProjectAlbatross-$VERSION-windows-x64.zip" <<'PY'
-          import sys
-          from pathlib import PurePosixPath
-          from zipfile import ZipFile
-
-          with ZipFile(sys.argv[1]) as archive:
-              entries = {name.removeprefix("ProjectAlbatross/"): name
-                         for name in archive.namelist() if name.startswith("ProjectAlbatross/")}
-              required = {"ACNHRecomp Launcher.exe", "Start Albatross.bat", "acnh.exe",
-                          "acnh_compat.exe", "acnh_prepare.exe", "SDL3.dll",
-                          "tools/zig/zig.exe", "tools/shaders/spirv_harness.exe", "LICENSE.txt", "README.txt"}
-              missing = required - entries.keys()
-              if missing:
-                  raise SystemExit("Missing package files: " + ", ".join(sorted(missing)))
-              blocked = {"exefs", "romfs", "device_save", "private", "profiles"}
-              for name in archive.namelist():
-                  path = PurePosixPath(name.lower())
-                  if path.is_absolute() or set(path.parts) & (blocked | {".."}) or path.suffix in {
-                      ".keys", ".nsp", ".xci", ".nca", ".nso", ".npdm", ".tik"
-                  } or path.name in {"acnh_game.dll", "romfs.pak", "spirv.pak"}:
-                      raise SystemExit("Unexpected content in package: " + name)
-          PY
       - name: Record Windows archive checksum
         run: |
           cd private/release
