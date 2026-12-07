@@ -25,19 +25,14 @@ jobs:
           sha256sum ProjectAlbatross-e16b1f1-windows-x64.zip
       - name: Inventory and compare to vendor binaries
         run: python3 .github/security-audit-47734139735.py "$RUNNER_TEMP"
-      - name: Scan artifact and extracted contents with ClamAV
-        if: always()
+      - name: Scan with the official ClamAV image and included definitions
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq clamav
-          mkdir -p "$RUNNER_TEMP/clamdb"
-          for db in main daily bytecode; do
-            curl -fsSL --retry 2 --max-time 150 -o "$RUNNER_TEMP/clamdb/$db.cvd" "https://database.clamav.net/$db.cvd" || rm -f "$RUNNER_TEMP/clamdb/$db.cvd"
-          done
-          ls -lh "$RUNNER_TEMP/clamdb"
-          for db in "$RUNNER_TEMP"/clamdb/*.cvd; do sigtool --info "$db" || true; done
-          clamscan --version
-          clamscan --database="$RUNNER_TEMP/clamdb" --recursive --infected --max-filesize=500M --max-scansize=1500M --max-files=100000 --alert-exceeds-max=yes "$RUNNER_TEMP/outer.zip" "$RUNNER_TEMP/ProjectAlbatross-e16b1f1-windows-x64.zip" "$RUNNER_TEMP/extracted"
+          docker pull clamav/clamav:1.4
+          docker image inspect clamav/clamav:1.4 --format '{{json .RepoDigests}}'
+          docker run --rm --network none --entrypoint clamscan clamav/clamav:1.4 --version
+          docker run --rm --network none --entrypoint clamscan -v "$RUNNER_TEMP:/audit:ro" clamav/clamav:1.4 \
+            --recursive --infected --max-filesize=500M --max-scansize=1500M --max-files=100000 --alert-exceeds-max=yes \
+            /audit/outer.zip /audit/ProjectAlbatross-e16b1f1-windows-x64.zip /audit/extracted
   defender:
     runs-on: windows-2022
     timeout-minutes: 20
@@ -75,4 +70,15 @@ jobs:
           Get-ChildItem -LiteralPath $out -Recurse -File | Where-Object { $_.Extension -in '.exe','.dll','.sys','.bat','.ps1','.cmd' } | ForEach-Object {
             $sig = Get-AuthenticodeSignature -LiteralPath $_.FullName
             [PSCustomObject]@{ PATH=$_.FullName.Substring($out.Length+1); SHA256=(Get-FileHash -LiteralPath $_.FullName).Hash; STATUS=[string]$sig.Status; SIGNER=$sig.SignerCertificate.Subject } | ConvertTo-Json -Compress
+          }
+      - name: Scan each PE and batch file separately without executing it
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'albatross-audit-unpacked'
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          Get-ChildItem -LiteralPath $out -Recurse -File | Where-Object { $_.Extension -in '.exe','.dll','.sys','.bat','.ps1','.cmd' } | ForEach-Object {
+            $msg = & $mp -Scan -ScanType 3 -File $_.FullName -DisableRemediation 2>&1
+            $relative = $_.FullName.Substring($out.Length+1)
+            "Individual Defender scan $relative exit=$LASTEXITCODE"
+            $msg | Out-Host
           }
